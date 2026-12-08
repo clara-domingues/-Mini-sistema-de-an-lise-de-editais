@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -129,12 +130,19 @@ export default function PlanilhaDimensionamento({
   const [gerando, setGerando] = useState(false);
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
+
   // Estado anterior à última alteração feita pelo assistente (para o "Desfazer")
-  const [itensAnteriores, setItensAnteriores] = useState<ItemUniversal[] | null>(null);
+  const [itensAnteriores, setItensAnteriores] =
+    useState<ItemUniversal[] | null>(null);
+
   const [chatAberto, setChatAberto] = useState(false);
 
   const isLoading = loading || loadedEditalId !== editalId;
   const ocupado = salvando || exportando || gerando;
+
+  /* =========================================================
+     CARREGAMENTO DOS DADOS
+  ========================================================= */
 
   const buscarDados = useCallback(async () => {
     const res = await fetch(
@@ -145,15 +153,21 @@ export default function PlanilhaDimensionamento({
     const data = (await res.json()) as ApiResponse;
 
     if (!res.ok || !data.success) {
-      throw new Error(data.error || "Não foi possível carregar o dimensionamento.");
+      throw new Error(
+        data.error || "Não foi possível carregar o dimensionamento.",
+      );
     }
 
     const dim = data.dimensionamento;
 
     return {
-      itens: Array.isArray(dim?.itens) ? dim.itens.map(normalizarItem) : [],
+      itens: Array.isArray(dim?.itens)
+        ? dim.itens.map(normalizarItem)
+        : [],
       resumo: dim?.resumo_escopo ?? "",
-      premissas: Array.isArray(dim?.premissas) ? dim.premissas : [],
+      premissas: Array.isArray(dim?.premissas)
+        ? dim.premissas
+        : [],
     };
   }, [editalId]);
 
@@ -165,12 +179,18 @@ export default function PlanilhaDimensionamento({
 
     try {
       const dados = await buscarDados();
+
       setItens(dados.itens);
       setResumoEscopo(dados.resumo);
       setPremissas(dados.premissas);
       setItensAnteriores(null);
     } catch (e) {
-      setErro(e instanceof Error ? e.message : "Erro inesperado ao carregar a planilha.");
+      setErro(
+        e instanceof Error
+          ? e.message
+          : "Erro inesperado ao carregar a planilha.",
+      );
+
       setItens([]);
     } finally {
       setLoadedEditalId(editalId);
@@ -196,7 +216,12 @@ export default function PlanilhaDimensionamento({
         }
       } catch (e) {
         if (ativo) {
-          setErro(e instanceof Error ? e.message : "Erro inesperado ao carregar a planilha.");
+          setErro(
+            e instanceof Error
+              ? e.message
+              : "Erro inesperado ao carregar a planilha.",
+          );
+
           setItens([]);
         }
       } finally {
@@ -214,11 +239,18 @@ export default function PlanilhaDimensionamento({
     };
   }, [buscarDados, editalId]);
 
-  /* ---------- Edição de itens ---------- */
+  /* =========================================================
+     EDIÇÃO DOS ITENS
+  ========================================================= */
 
-  function atualizarItem(itemId: string, patch: Partial<ItemUniversal>) {
+  function atualizarItem(
+    itemId: string,
+    patch: Partial<ItemUniversal>,
+  ) {
     setItens((prev) =>
-      prev.map((item) => (item.id === itemId ? { ...item, ...patch } : item)),
+      prev.map((item) =>
+        item.id === itemId ? { ...item, ...patch } : item,
+      ),
     );
   }
 
@@ -241,9 +273,14 @@ export default function PlanilhaDimensionamento({
     setItens((prev) => prev.filter((item) => item.id !== itemId));
   }
 
-  /* ---------- Assistente lateral (chat) ---------- */
+  /* =========================================================
+     ASSISTENTE LATERAL
+  ========================================================= */
 
-  function aplicarAjustesDoAgente(novosItens: ItemUniversal[], mensagem: string) {
+  function aplicarAjustesDoAgente(
+    novosItens: ItemUniversal[],
+    mensagem: string,
+  ) {
     setItensAnteriores(itens);
     setItens(novosItens.map(normalizarItem));
     setErro("");
@@ -255,12 +292,15 @@ export default function PlanilhaDimensionamento({
 
     setItens(itensAnteriores);
     setItensAnteriores(null);
+
     setSucesso(
       "Última alteração do assistente desfeita. Clique em “Salvar alterações” para gravar.",
     );
   }
 
-  /* ---------- Payload (cálculo único vem do lib) ---------- */
+  /* =========================================================
+     MONTAGEM DO DIMENSIONAMENTO
+  ========================================================= */
 
   function montarDimensionamento(lista: ItemUniversal[]) {
     const totais = totaisItens(lista);
@@ -275,6 +315,10 @@ export default function PlanilhaDimensionamento({
       valor_total_estimado: totais.estimado,
     };
   }
+
+  /* =========================================================
+     GERAÇÃO COM IA
+  ========================================================= */
 
   async function gerarComIA() {
     if (
@@ -294,49 +338,73 @@ export default function PlanilhaDimensionamento({
     try {
       const res = await fetch("/api/chat-edital/dimensionamento", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-       body: JSON.stringify({
-       editalId,
-       force: true,
-      }),
-
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          editalId,
+          force: true,
         }),
-
+      });
 
       const data = (await res.json()) as ApiResponse;
 
       if (!res.ok || !data.success) {
-        throw new Error(data.error || "Não foi possível gerar com IA.");
+        throw new Error(
+          data.error || "Não foi possível gerar com IA.",
+        );
       }
 
       window.dispatchEvent(new Event("ai_credit_used"));
-      setAlertas(Array.isArray(data.alertas) ? data.alertas : []);
 
-      // A IA não achou nada: mantém a planilha atual (e o que está salvo) intactos.
+      setAlertas(
+        Array.isArray(data.alertas)
+          ? data.alertas
+          : [],
+      );
+
+      // Se a IA não encontrar itens, preserva a planilha atual.
       if (data.sem_itens_compativeis) {
         setErro(
           "A IA não identificou itens neste edital. A planilha atual foi mantida. Veja os alertas abaixo.",
         );
+
         return;
       }
 
       const dim = data.dimensionamento;
-      const novos = Array.isArray(dim?.itens) ? dim.itens.map(normalizarItem) : [];
+
+      const novos = Array.isArray(dim?.itens)
+        ? dim.itens.map(normalizarItem)
+        : [];
 
       setItens(novos);
       setItensAnteriores(null);
       setResumoEscopo(dim?.resumo_escopo ?? "");
-      setPremissas(Array.isArray(dim?.premissas) ? dim.premissas : []);
+
+      setPremissas(
+        Array.isArray(dim?.premissas)
+          ? dim.premissas
+          : [],
+      );
 
       setSucesso(
         `${novos.length} itens identificados e salvos. Revise os itens marcados como pendentes.`,
       );
     } catch (e) {
-      setErro(e instanceof Error ? e.message : "Erro inesperado ao gerar com IA.");
+      setErro(
+        e instanceof Error
+          ? e.message
+          : "Erro inesperado ao gerar com IA.",
+      );
     } finally {
       setGerando(false);
     }
   }
+
+  /* =========================================================
+     SALVAMENTO
+  ========================================================= */
 
   async function salvar() {
     setSalvando(true);
@@ -346,30 +414,45 @@ export default function PlanilhaDimensionamento({
     try {
       const preparados = itens.map(prepararItemParaSalvar);
 
-      const res = await fetch("/api/chat-edital/dimensionamento/salvar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          editalId,
-          resumoEscopo,
-          dimensionamento: montarDimensionamento(preparados),
-        }),
-      });
+      const res = await fetch(
+        "/api/chat-edital/dimensionamento/salvar",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            editalId,
+            resumoEscopo,
+            dimensionamento: montarDimensionamento(preparados),
+          }),
+        },
+      );
 
-      const data = await res.json();
+      const data = (await res.json()) as ApiResponse;
 
       if (!res.ok || !data.success) {
-        throw new Error(data.error || "Não foi possível salvar.");
+        throw new Error(
+          data.error || "Não foi possível salvar.",
+        );
       }
 
       setItens(preparados);
       setSucesso("Dimensionamento salvo com sucesso.");
     } catch (e) {
-      setErro(e instanceof Error ? e.message : "Erro ao salvar as alterações.");
+      setErro(
+        e instanceof Error
+          ? e.message
+          : "Erro ao salvar as alterações.",
+      );
     } finally {
       setSalvando(false);
     }
   }
+
+  /* =========================================================
+     EXPORTAÇÃO PARA EXCEL
+  ========================================================= */
 
   async function exportarExcel() {
     setExportando(true);
@@ -379,45 +462,69 @@ export default function PlanilhaDimensionamento({
     try {
       const preparados = itens.map(prepararItemParaSalvar);
 
-      const res = await fetch(`/api/editais/${editalId}/export`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          titulo: tituloEdital ?? null,
-          valorEstimado: valorEstimado ?? null,
-          dimensionamento: montarDimensionamento(preparados),
-        }),
-      });
+      const res = await fetch(
+        `/api/editais/${editalId}/export`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            titulo: tituloEdital ?? null,
+            valorEstimado: valorEstimado ?? null,
+            dimensionamento: montarDimensionamento(preparados),
+          }),
+        },
+      );
 
       if (!res.ok) {
         let mensagem = `Não foi possível exportar o Excel (erro ${res.status}).`;
+
         try {
           const data = await res.json();
           mensagem = data.error || mensagem;
-        } catch {}
+        } catch {
+          // Mantém a mensagem padrão se a resposta não for JSON.
+        }
+
         throw new Error(mensagem);
       }
 
       const arquivo = await res.blob();
       const url = window.URL.createObjectURL(arquivo);
+
       const link = document.createElement("a");
       link.href = url;
       link.download = `dimensionamento_${editalId}.xlsx`;
+
       document.body.appendChild(link);
       link.click();
       link.remove();
+
       window.URL.revokeObjectURL(url);
 
       setSucesso("Planilha Excel gerada com sucesso.");
     } catch (e) {
-      setErro(e instanceof Error ? e.message : "Erro inesperado ao exportar a planilha.");
+      setErro(
+        e instanceof Error
+          ? e.message
+          : "Erro inesperado ao exportar a planilha.",
+      );
     } finally {
       setExportando(false);
     }
   }
 
+  /* =========================================================
+     TOTAIS
+  ========================================================= */
+
   const totais = totaisItens(itens);
   const valorEdital = paraNumeroOuNull(valorEstimado);
+
+  /* =========================================================
+     INTERFACE
+  ========================================================= */
 
   return (
     <div className="flex flex-col gap-6 xl:flex-row xl:items-stretch">
@@ -427,6 +534,7 @@ export default function PlanilhaDimensionamento({
             <h2 className="text-xl font-bold text-slate-950 dark:text-white">
               Planilha de Dimensionamento
             </h2>
+
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
               Edite quantidades e preços. Os custos mensais são recalculados
               automaticamente.
@@ -480,7 +588,9 @@ export default function PlanilhaDimensionamento({
                   : "bg-sky-600 hover:bg-sky-700"
               }`}
             >
-              {chatAberto ? "Recolher assistente" : "💬 Abrir assistente"}
+              {chatAberto
+                ? "Recolher assistente"
+                : "💬 Abrir assistente"}
             </button>
           </div>
         </header>
@@ -505,10 +615,15 @@ export default function PlanilhaDimensionamento({
 
         {alertas.length > 0 && (
           <div className="max-h-56 overflow-y-auto rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-            <h4 className="mb-2 font-semibold">Alertas e pendências da leitura</h4>
+            <h4 className="mb-2 font-semibold">
+              Alertas e pendências da leitura
+            </h4>
+
             <ul className="list-inside list-disc space-y-1">
               {alertas.map((alerta, index) => (
-                <li key={`${index}-${alerta}`}>{alerta}</li>
+                <li key={`${index}-${alerta}`}>
+                  {alerta}
+                </li>
               ))}
             </ul>
           </div>
@@ -525,6 +640,7 @@ export default function PlanilhaDimensionamento({
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">
                   Dados gerais do dimensionamento
                 </h3>
+
                 <p className="text-sm text-slate-500">
                   Informações gerais e premissas utilizadas na composição.
                 </p>
@@ -532,6 +648,7 @@ export default function PlanilhaDimensionamento({
 
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                 Resumo do escopo
+
                 <textarea
                   value={resumoEscopo}
                   onChange={(e) => setResumoEscopo(e.target.value)}
@@ -546,9 +663,12 @@ export default function PlanilhaDimensionamento({
                   <h4 className="mb-2 text-sm font-semibold text-slate-800 dark:text-slate-200">
                     Premissas identificadas
                   </h4>
+
                   <ul className="list-inside list-disc space-y-1 text-sm text-slate-600 dark:text-slate-400">
                     {premissas.map((premissa, index) => (
-                      <li key={`${index}-${premissa}`}>{premissa}</li>
+                      <li key={`${index}-${premissa}`}>
+                        {premissa}
+                      </li>
                     ))}
                   </ul>
                 </div>
@@ -561,6 +681,7 @@ export default function PlanilhaDimensionamento({
                   <h3 className="text-lg font-bold text-slate-900 dark:text-white">
                     Itens do dimensionamento
                   </h3>
+
                   <p className="text-sm text-slate-500">
                     Cadastre e ajuste os custos por grupo, periodicidade e quantidade.
                   </p>
@@ -601,7 +722,9 @@ export default function PlanilhaDimensionamento({
                     <tbody>
                       {itens.map((item) => {
                         const r = calcularLinhaItem(item);
-                        const periodicidade = normalizarPeriodicidade(item.periodicidade);
+                        const periodicidade = normalizarPeriodicidade(
+                          item.periodicidade,
+                        );
 
                         return (
                           <tr
@@ -625,11 +748,14 @@ export default function PlanilhaDimensionamento({
                                   {r.motivosPendencia.length > 0
                                     ? `Pendente: ${r.motivosPendencia.join(" e ")}`
                                     : "Requer validação"}
+
                                   {item.requer_validacao === true && (
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        atualizarItem(item.id!, { requer_validacao: false })
+                                        atualizarItem(item.id!, {
+                                          requer_validacao: false,
+                                        })
                                       }
                                       className="ml-2 underline hover:text-amber-800"
                                     >
@@ -645,10 +771,14 @@ export default function PlanilhaDimensionamento({
                                   title={item.trecho_origem ?? ""}
                                 >
                                   Edital
-                                  {item.pagina_origem ? `, p. ${item.pagina_origem}` : ""}
+                                  {item.pagina_origem
+                                    ? `, p. ${item.pagina_origem}`
+                                    : ""}
                                   {item.trecho_origem
                                     ? `: “${item.trecho_origem.slice(0, 90)}${
-                                        item.trecho_origem.length > 90 ? "…" : ""
+                                        item.trecho_origem.length > 90
+                                          ? "…"
+                                          : ""
                                       }”`
                                     : ""}
                                 </span>
@@ -671,12 +801,17 @@ export default function PlanilhaDimensionamento({
                               <select
                                 value={normalizarGrupo(item.grupo)}
                                 onChange={(e) =>
-                                  atualizarItem(item.id!, { grupo: e.target.value })
+                                  atualizarItem(item.id!, {
+                                    grupo: e.target.value as GrupoCusto,
+                                  })
                                 }
                                 className="w-44 rounded border border-slate-300 bg-white p-2 dark:border-slate-600 dark:bg-slate-900"
                               >
                                 {GRUPOS.map((grupo) => (
-                                  <option key={grupo.value} value={grupo.value}>
+                                  <option
+                                    key={grupo.value}
+                                    value={grupo.value}
+                                  >
                                     {grupo.label}
                                   </option>
                                 ))}
@@ -687,7 +822,9 @@ export default function PlanilhaDimensionamento({
                               <input
                                 value={item.unidade ?? ""}
                                 onChange={(e) =>
-                                  atualizarItem(item.id!, { unidade: e.target.value })
+                                  atualizarItem(item.id!, {
+                                    unidade: e.target.value,
+                                  })
                                 }
                                 className="w-16 rounded border border-slate-300 bg-transparent p-2 dark:border-slate-600"
                               />
@@ -722,12 +859,17 @@ export default function PlanilhaDimensionamento({
                               <select
                                 value={periodicidade}
                                 onChange={(e) =>
-                                  atualizarItem(item.id!, { periodicidade: e.target.value })
+                                  atualizarItem(item.id!, {
+                                    periodicidade: e.target.value as PeriodicidadeCusto,
+                                  })
                                 }
                                 className="w-36 rounded border border-slate-300 bg-white p-2 dark:border-slate-600 dark:bg-slate-900"
                               >
                                 {PERIODICIDADES.map((periodo) => (
-                                  <option key={periodo.value} value={periodo.value}>
+                                  <option
+                                    key={periodo.value}
+                                    value={periodo.value}
+                                  >
                                     {periodo.label}
                                   </option>
                                 ))}
@@ -738,9 +880,13 @@ export default function PlanilhaDimensionamento({
                               {periodicidade === "DEPRECIACAO" ? (
                                 <NumInput
                                   width="w-16"
-                                  value={paraNumeroOuNull(item.depreciacao_meses)}
+                                  value={paraNumeroOuNull(
+                                    item.depreciacao_meses,
+                                  )}
                                   onChange={(n) =>
-                                    atualizarItem(item.id!, { depreciacao_meses: n })
+                                    atualizarItem(item.id!, {
+                                      depreciacao_meses: n,
+                                    })
                                   }
                                 />
                               ) : (
@@ -749,11 +895,15 @@ export default function PlanilhaDimensionamento({
                             </td>
 
                             <td className="p-2 text-right font-semibold">
-                              {r.subtotal === null ? "—" : brl(r.subtotal)}
+                              {r.subtotal === null
+                                ? "—"
+                                : brl(r.subtotal)}
                             </td>
 
                             <td className="p-2 text-right font-semibold text-red-600">
-                              {r.custoMensal === null ? "—" : brl(r.custoMensal)}
+                              {r.custoMensal === null
+                                ? "—"
+                                : brl(r.custoMensal)}
                             </td>
 
                             <td className="p-2 text-center">
@@ -777,10 +927,14 @@ export default function PlanilhaDimensionamento({
 
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                  <p className="text-sm text-slate-500">Total estimado dos itens</p>
+                  <p className="text-sm text-slate-500">
+                    Total estimado dos itens
+                  </p>
+
                   <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
                     {brl(totais.estimado)}
                   </p>
+
                   {valorEdital !== null && (
                     <p className="mt-1 text-xs text-slate-500">
                       Valor do edital: {brl(valorEdital)}
@@ -789,27 +943,39 @@ export default function PlanilhaDimensionamento({
                 </div>
 
                 <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                  <p className="text-sm text-slate-500">Custo mensal calculado</p>
+                  <p className="text-sm text-slate-500">
+                    Custo mensal calculado
+                  </p>
+
                   <p className="mt-1 text-xl font-bold text-red-600">
                     {brl(totais.mensal)}
                   </p>
                 </div>
 
                 <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                  <p className="text-sm text-slate-500">Únicos / por demanda</p>
+                  <p className="text-sm text-slate-500">
+                    Únicos / por demanda
+                  </p>
+
                   <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
                     {brl(totais.unico + totais.porDemanda)}
                   </p>
+
                   <p className="mt-1 text-xs text-slate-500">
                     Fora do custo mensal
                   </p>
                 </div>
 
                 <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                  <p className="text-sm text-slate-500">Itens pendentes de validação</p>
+                  <p className="text-sm text-slate-500">
+                    Itens pendentes de validação
+                  </p>
+
                   <p
                     className={`mt-1 text-xl font-bold ${
-                      totais.pendentes > 0 ? "text-amber-600" : "text-emerald-600"
+                      totais.pendentes > 0
+                        ? "text-amber-600"
+                        : "text-emerald-600"
                     }`}
                   >
                     {totais.pendentes}

@@ -323,7 +323,7 @@ export async function POST(request: Request) {
         caminhoPrincipal = caminho;
       } else {
         documentosAnexos.push({
-          bid_id: editalId,
+  bid_id: novoEdital.id,
           tenant_id: tenantId,
           file_name: arquivo.name,
           file_path: caminho,

@@ -108,10 +108,7 @@ async function lerPdf(
       pages: paginas,
     });
 
-    const textoOriginal =
-      typeof extracao.text === "string"
-        ? extracao.text
-        : extracao.text.join("\n");
+   const textoOriginal = extracao.text;
 
     const textoNormalizado = normalizarTexto(textoOriginal);
     const resultado = limitarTexto(textoNormalizado);
@@ -313,7 +310,9 @@ async function lerXlsx(
 
     const workbook = new ExcelJS.Workbook();
 
-    await workbook.xlsx.load(arquivo);
+   await workbook.xlsx.load(
+  arquivo as unknown as Parameters<typeof workbook.xlsx.load>[0]
+);
 
     if (workbook.worksheets.length === 0) {
       return resultadoErro(
