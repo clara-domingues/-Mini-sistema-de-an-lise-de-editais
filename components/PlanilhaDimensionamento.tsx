@@ -1,89 +1,31 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { brl, type TipoLinha } from "@/lib/dimensionamento";
+import {
+  brl,
+  calcularLinhaItem,
+  normalizarGrupo,
+  normalizarItem,
+  normalizarPeriodicidade,
+  paraNumeroOuNull,
+  prepararItemParaSalvar,
+  totaisItens,
+  type GrupoCusto,
+  type ItemUniversal,
+  type PeriodicidadeCusto,
+} from "@/lib/dimensionamento";
+import ChatDimensionamento from "@/components/chatdimensionamento";
 
 /* =========================================================
    TIPOS
 ========================================================= */
 
-interface LinhaItem {
-  id: string;
-  tipo: TipoLinha;
-  name: string;
-  quantidade_padrao: number;
-  valor_unit: number;
-  depreciacao_meses: number;
-  preco_override?: number | null;
-}
-
-interface BlocoFuncao {
-  role_id: string;
-  nome: string;
-  escala: string | null;
-  insalubridade_pct: number;
-  periculosidade_pct: number;
-  linhas: LinhaItem[];
-}
-
-type GrupoCusto =
-  | "MAO_DE_OBRA"
-  | "EPI"
-  | "EXAME"
-  | "TREINAMENTO"
-  | "UNIFORME"
-  | "MATERIAL"
-  | "EQUIPAMENTO"
-  | "SERVICO"
-  | "BENEFICIO"
-  | "ENCARGO"
-  | "CUSTO_INDIRETO"
-  | "OUTRO";
-
-type Periodicidade =
-  | "MENSAL"
-  | "ANUAL"
-  | "UNICO"
-  | "POR_DEMANDA"
-  | "DEPRECIACAO";
-
-interface ItemUniversal {
-  id?: string;
-  catalog_item_id?: string | null;
-  item?: string;
-  nome?: string;
-  grupo?: GrupoCusto | string;
-  tipo?: string;
-  categoria?: string;
-  unidade?: string;
-  quantidade?: number | null;
-  quantidade_padrao?: number | null;
-  preco_unitario?: number | null;
-  preco_unitario_estimado?: number | null;
-  subtotal?: number | null;
-  custo_mensal?: number | null;
-  periodicidade?: Periodicidade | string;
-  depreciacao_meses?: number | null;
-  justificativa?: string;
-  origem?: string;
-  requer_validacao?: boolean;
-  funcao?: string;
-  role_id?: string | null;
-  observacoes?: string;
-  pagina_origem?: string | null;
-  trecho_origem?: string | null;
-  fornecido_por?: string | null;
-}
-
-interface DimensionamentoUniversal {
+interface DimensionamentoCarregado {
   versao?: number;
   estrategia?: string;
   resumo_escopo?: string;
   premissas?: string[];
-  funcoes?: BlocoFuncao[];
   itens?: ItemUniversal[];
-  custos_indiretos?: Record<string, unknown>[];
-  formacao_preco?: Record<string, unknown>;
   valor_total_estimado?: number | null;
 }
 
@@ -93,8 +35,8 @@ interface ApiResponse {
   modo?: string;
   alertas?: string[];
   lacunas?: string[];
-  blocos?: BlocoFuncao[];
-  dimensionamento?: DimensionamentoUniversal | null;
+  sem_itens_compativeis?: boolean;
+  dimensionamento?: DimensionamentoCarregado | null;
 }
 
 /* =========================================================
@@ -116,20 +58,7 @@ const GRUPOS: { value: GrupoCusto; label: string }[] = [
   { value: "OUTRO", label: "Outros" },
 ];
 
-const GRUPO_LEGADO: Record<string, GrupoCusto> = {
-  EXAMES: "EXAME",
-  TREINAMENTOS: "TREINAMENTO",
-  UNIFORMES: "UNIFORME",
-  MATERIAIS: "MATERIAL",
-  EQUIPAMENTOS: "EQUIPAMENTO",
-  SERVICOS: "SERVICO",
-  BENEFICIOS: "BENEFICIO",
-  ENCARGOS: "ENCARGO",
-  CUSTOS_INDIRETOS: "CUSTO_INDIRETO",
-  OUTROS: "OUTRO",
-};
-
-const PERIODICIDADES: { value: Periodicidade; label: string }[] = [
+const PERIODICIDADES: { value: PeriodicidadeCusto; label: string }[] = [
   { value: "MENSAL", label: "Mensal" },
   { value: "ANUAL", label: "Anual" },
   { value: "UNICO", label: "Único" },
@@ -138,100 +67,8 @@ const PERIODICIDADES: { value: Periodicidade; label: string }[] = [
 ];
 
 /* =========================================================
-   FUNÇÕES AUXILIARES
+   CAMPO NUMÉRICO
 ========================================================= */
-
-function numero(valor: unknown, fallback = 0): number {
-  const n = Number(valor);
-  return Number.isFinite(n) ? n : fallback;
-}
-
-function numeroOuNull(valor: unknown): number | null {
-  if (valor === null || valor === undefined || valor === "") return null;
-  const n = Number(valor);
-  return Number.isFinite(n) && n >= 0 ? n : null;
-}
-
-function normalizarGrupo(valor: unknown): GrupoCusto {
-  const s = String(valor ?? "").toUpperCase();
-  if (GRUPOS.some((g) => g.value === s)) return s as GrupoCusto;
-  return GRUPO_LEGADO[s] ?? "OUTRO";
-}
-
-function normalizarPeriodicidade(valor: unknown): Periodicidade {
-  const s = String(valor ?? "").toUpperCase();
-  return PERIODICIDADES.some((p) => p.value === s)
-    ? (s as Periodicidade)
-    : "MENSAL";
-}
-
-function quantidadeItem(item: ItemUniversal): number | null {
-  return numeroOuNull(item.quantidade ?? item.quantidade_padrao);
-}
-
-function precoItem(item: ItemUniversal): number | null {
-  return numeroOuNull(item.preco_unitario_estimado ?? item.preco_unitario);
-}
-
-function subtotalItem(item: ItemUniversal): number | null {
-  const q = quantidadeItem(item);
-  const p = precoItem(item);
-  return q !== null && p !== null ? q * p : null;
-}
-
-function custoMensalItem(item: ItemUniversal): number | null {
-  const subtotal = subtotalItem(item);
-  if (subtotal === null) return null;
-
-  switch (normalizarPeriodicidade(item.periodicidade)) {
-    case "MENSAL":
-      return subtotal;
-    case "ANUAL":
-      return subtotal / 12;
-    case "DEPRECIACAO": {
-      const meses = numero(item.depreciacao_meses);
-      return meses > 0 ? subtotal / meses : null;
-    }
-    default:
-      return null;
-  }
-}
-
-function normalizarItemUniversal(item: ItemUniversal): ItemUniversal {
-  return {
-    ...item,
-    id: item.id ?? `item-${Math.random().toString(36).slice(2, 10)}`,
-    item: item.item ?? item.nome ?? "Item sem descrição",
-    nome: item.nome ?? item.item ?? "Item sem descrição",
-    grupo: normalizarGrupo(item.grupo ?? item.tipo),
-    tipo: item.tipo ?? "Não classificado",
-    categoria: item.categoria ?? "Geral",
-    unidade: item.unidade ?? "UN",
-    quantidade: quantidadeItem(item),
-    quantidade_padrao: quantidadeItem(item),
-    preco_unitario_estimado: precoItem(item),
-    preco_unitario: precoItem(item),
-    periodicidade: normalizarPeriodicidade(item.periodicidade),
-    depreciacao_meses: numeroOuNull(item.depreciacao_meses),
-    justificativa: item.justificativa ?? "",
-    origem: item.origem ?? "manual",
-    requer_validacao: item.requer_validacao === true,
-  };
-}
-
-function prepararItemParaSalvar(item: ItemUniversal): ItemUniversal {
-  const n = normalizarItemUniversal(item);
-  return {
-    ...n,
-    quantidade_padrao: n.quantidade,
-    subtotal: subtotalItem(n),
-    custo_mensal: custoMensalItem(n),
-  };
-}
-
-function somarNaoNulos(valores: (number | null)[]): number {
-  return valores.reduce<number>((t, v) => t + (v ?? 0), 0);
-}
 
 function NumInput({
   value,
@@ -273,18 +110,15 @@ function NumInput({
 
 export default function PlanilhaDimensionamento({
   editalId,
-  documentContext,
   tituloEdital,
   valorEstimado,
 }: {
   editalId: string;
   logoUrl?: string | null;
-  documentContext?: string;
   tituloEdital?: string | null;
   valorEstimado?: number | null;
 }) {
-  const [blocos, setBlocos] = useState<BlocoFuncao[]>([]);
-  const [itensUniversais, setItensUniversais] = useState<ItemUniversal[]>([]);
+  const [itens, setItens] = useState<ItemUniversal[]>([]);
   const [resumoEscopo, setResumoEscopo] = useState("");
   const [premissas, setPremissas] = useState<string[]>([]);
   const [alertas, setAlertas] = useState<string[]>([]);
@@ -295,6 +129,9 @@ export default function PlanilhaDimensionamento({
   const [gerando, setGerando] = useState(false);
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
+  // Estado anterior à última alteração feita pelo assistente (para o "Desfazer")
+  const [itensAnteriores, setItensAnteriores] = useState<ItemUniversal[] | null>(null);
+  const [chatAberto, setChatAberto] = useState(false);
 
   const isLoading = loading || loadedEditalId !== editalId;
   const ocupado = salvando || exportando || gerando;
@@ -308,22 +145,15 @@ export default function PlanilhaDimensionamento({
     const data = (await res.json()) as ApiResponse;
 
     if (!res.ok || !data.success) {
-      throw new Error(
-        data.error || "Não foi possível carregar o dimensionamento.",
-      );
+      throw new Error(data.error || "Não foi possível carregar o dimensionamento.");
     }
 
-    const dimensionamento = data.dimensionamento;
+    const dim = data.dimensionamento;
 
     return {
-      blocos: Array.isArray(data.blocos) ? data.blocos : [],
-      itens: Array.isArray(dimensionamento?.itens)
-        ? dimensionamento.itens.map(normalizarItemUniversal)
-        : [],
-      resumo: dimensionamento?.resumo_escopo ?? "",
-      premissas: Array.isArray(dimensionamento?.premissas)
-        ? dimensionamento.premissas
-        : [],
+      itens: Array.isArray(dim?.itens) ? dim.itens.map(normalizarItem) : [],
+      resumo: dim?.resumo_escopo ?? "",
+      premissas: Array.isArray(dim?.premissas) ? dim.premissas : [],
     };
   }, [editalId]);
 
@@ -335,18 +165,13 @@ export default function PlanilhaDimensionamento({
 
     try {
       const dados = await buscarDados();
-      setBlocos(dados.blocos);
-      setItensUniversais(dados.itens);
+      setItens(dados.itens);
       setResumoEscopo(dados.resumo);
       setPremissas(dados.premissas);
+      setItensAnteriores(null);
     } catch (e) {
-      setErro(
-        e instanceof Error
-          ? e.message
-          : "Erro inesperado ao carregar a planilha.",
-      );
-      setBlocos([]);
-      setItensUniversais([]);
+      setErro(e instanceof Error ? e.message : "Erro inesperado ao carregar a planilha.");
+      setItens([]);
     } finally {
       setLoadedEditalId(editalId);
       setLoading(false);
@@ -365,20 +190,14 @@ export default function PlanilhaDimensionamento({
         const dados = await buscarDados();
 
         if (ativo) {
-          setBlocos(dados.blocos);
-          setItensUniversais(dados.itens);
+          setItens(dados.itens);
           setResumoEscopo(dados.resumo);
           setPremissas(dados.premissas);
         }
       } catch (e) {
         if (ativo) {
-          setErro(
-            e instanceof Error
-              ? e.message
-              : "Erro inesperado ao carregar a planilha.",
-          );
-          setBlocos([]);
-          setItensUniversais([]);
+          setErro(e instanceof Error ? e.message : "Erro inesperado ao carregar a planilha.");
+          setItens([]);
         }
       } finally {
         if (ativo) {
@@ -395,18 +214,16 @@ export default function PlanilhaDimensionamento({
     };
   }, [buscarDados, editalId]);
 
-  function atualizarItemUniversal(
-    itemId: string,
-    patch: Partial<ItemUniversal>,
-  ) {
-    setItensUniversais((prev) =>
+  /* ---------- Edição de itens ---------- */
+
+  function atualizarItem(itemId: string, patch: Partial<ItemUniversal>) {
+    setItens((prev) =>
       prev.map((item) => (item.id === itemId ? { ...item, ...patch } : item)),
     );
   }
 
-  function adicionarItemUniversal() {
-    const novo = normalizarItemUniversal({
-      id: `manual-${Date.now()}`,
+  function adicionarItem() {
+    const novo = normalizarItem({
       item: "Novo item",
       grupo: "OUTRO",
       unidade: "UN",
@@ -417,32 +234,51 @@ export default function PlanilhaDimensionamento({
       requer_validacao: false,
     });
 
-    setItensUniversais((prev) => [...prev, novo]);
+    setItens((prev) => [...prev, novo]);
   }
 
-  function removerItemUniversal(itemId: string) {
-    setItensUniversais((prev) => prev.filter((item) => item.id !== itemId));
+  function removerItem(itemId: string) {
+    setItens((prev) => prev.filter((item) => item.id !== itemId));
   }
 
-  function montarDimensionamento(
-    itens: ItemUniversal[],
-  ): DimensionamentoUniversal {
+  /* ---------- Assistente lateral (chat) ---------- */
+
+  function aplicarAjustesDoAgente(novosItens: ItemUniversal[], mensagem: string) {
+    setItensAnteriores(itens);
+    setItens(novosItens.map(normalizarItem));
+    setErro("");
+    setSucesso(mensagem);
+  }
+
+  function desfazerAjusteDoAgente() {
+    if (!itensAnteriores) return;
+
+    setItens(itensAnteriores);
+    setItensAnteriores(null);
+    setSucesso(
+      "Última alteração do assistente desfeita. Clique em “Salvar alterações” para gravar.",
+    );
+  }
+
+  /* ---------- Payload (cálculo único vem do lib) ---------- */
+
+  function montarDimensionamento(lista: ItemUniversal[]) {
+    const totais = totaisItens(lista);
+
     return {
       versao: 1,
       estrategia: "Dimensionamento universal",
       resumo_escopo: resumoEscopo,
       premissas,
-      funcoes: blocos,
-      itens,
-      custos_indiretos: [],
-      formacao_preco: {},
-      valor_total_estimado: somarNaoNulos(itens.map(subtotalItem)),
+      itens: lista,
+      totais,
+      valor_total_estimado: totais.estimado,
     };
   }
 
   async function gerarComIA() {
     if (
-      itensUniversais.length > 0 &&
+      itens.length > 0 &&
       !window.confirm(
         "Gerar novamente substituirá os itens atuais pelos identificados pela IA e consumirá 1 crédito de IA. Deseja continuar?",
       )
@@ -459,12 +295,13 @@ export default function PlanilhaDimensionamento({
       const res = await fetch("/api/chat-edital/dimensionamento", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          editalId,
-          force: true,
-          documentContext: documentContext ?? "",
+       body: JSON.stringify({
+       editalId,
+       force: true,
+      }),
+
         }),
-      });
+
 
       const data = (await res.json()) as ApiResponse;
 
@@ -472,27 +309,30 @@ export default function PlanilhaDimensionamento({
         throw new Error(data.error || "Não foi possível gerar com IA.");
       }
 
-      const dim = data.dimensionamento;
-      const itens = Array.isArray(dim?.itens)
-        ? dim.itens.map(normalizarItemUniversal)
-        : [];
-
-      setItensUniversais(itens);
-      setResumoEscopo(dim?.resumo_escopo ?? "");
-      setPremissas(Array.isArray(dim?.premissas) ? dim.premissas : []);
+      window.dispatchEvent(new Event("ai_credit_used"));
       setAlertas(Array.isArray(data.alertas) ? data.alertas : []);
 
-      if (data.modo === "ia") {
-        window.dispatchEvent(new Event("ai_credit_used"));
+      // A IA não achou nada: mantém a planilha atual (e o que está salvo) intactos.
+      if (data.sem_itens_compativeis) {
+        setErro(
+          "A IA não identificou itens neste edital. A planilha atual foi mantida. Veja os alertas abaixo.",
+        );
+        return;
       }
 
+      const dim = data.dimensionamento;
+      const novos = Array.isArray(dim?.itens) ? dim.itens.map(normalizarItem) : [];
+
+      setItens(novos);
+      setItensAnteriores(null);
+      setResumoEscopo(dim?.resumo_escopo ?? "");
+      setPremissas(Array.isArray(dim?.premissas) ? dim.premissas : []);
+
       setSucesso(
-        `${itens.length} itens identificados e salvos. Revise os itens marcados como pendentes.`,
+        `${novos.length} itens identificados e salvos. Revise os itens marcados como pendentes.`,
       );
     } catch (e) {
-      setErro(
-        e instanceof Error ? e.message : "Erro inesperado ao gerar com IA.",
-      );
+      setErro(e instanceof Error ? e.message : "Erro inesperado ao gerar com IA.");
     } finally {
       setGerando(false);
     }
@@ -504,7 +344,7 @@ export default function PlanilhaDimensionamento({
     setSucesso("");
 
     try {
-      const itens = itensUniversais.map(prepararItemParaSalvar);
+      const preparados = itens.map(prepararItemParaSalvar);
 
       const res = await fetch("/api/chat-edital/dimensionamento/salvar", {
         method: "POST",
@@ -512,8 +352,7 @@ export default function PlanilhaDimensionamento({
         body: JSON.stringify({
           editalId,
           resumoEscopo,
-          blocos,
-          dimensionamento: montarDimensionamento(itens),
+          dimensionamento: montarDimensionamento(preparados),
         }),
       });
 
@@ -523,12 +362,10 @@ export default function PlanilhaDimensionamento({
         throw new Error(data.error || "Não foi possível salvar.");
       }
 
-      setItensUniversais(itens);
+      setItens(preparados);
       setSucesso("Dimensionamento salvo com sucesso.");
     } catch (e) {
-      setErro(
-        e instanceof Error ? e.message : "Erro ao salvar as alterações.",
-      );
+      setErro(e instanceof Error ? e.message : "Erro ao salvar as alterações.");
     } finally {
       setSalvando(false);
     }
@@ -540,7 +377,7 @@ export default function PlanilhaDimensionamento({
     setSucesso("");
 
     try {
-      const itens = itensUniversais.map(prepararItemParaSalvar);
+      const preparados = itens.map(prepararItemParaSalvar);
 
       const res = await fetch(`/api/editais/${editalId}/export`, {
         method: "POST",
@@ -548,7 +385,7 @@ export default function PlanilhaDimensionamento({
         body: JSON.stringify({
           titulo: tituloEdital ?? null,
           valorEstimado: valorEstimado ?? null,
-          dimensionamento: montarDimensionamento(itens),
+          dimensionamento: montarDimensionamento(preparados),
         }),
       });
 
@@ -571,442 +408,434 @@ export default function PlanilhaDimensionamento({
       link.remove();
       window.URL.revokeObjectURL(url);
 
-      setSucesso("Planilha Excel estilizada gerada com sucesso.");
+      setSucesso("Planilha Excel gerada com sucesso.");
     } catch (e) {
-      setErro(
-        e instanceof Error
-          ? e.message
-          : "Erro inesperado ao exportar a planilha.",
-      );
+      setErro(e instanceof Error ? e.message : "Erro inesperado ao exportar a planilha.");
     } finally {
       setExportando(false);
     }
   }
 
-  const totalUniversalMensal = somarNaoNulos(
-    itensUniversais.map(custoMensalItem),
-  );
-
-  const totalUniversalEstimado = somarNaoNulos(
-    itensUniversais.map(subtotalItem),
-  );
-
-  const totalPendentes = itensUniversais.filter(
-    (item) =>
-      item.requer_validacao === true ||
-      quantidadeItem(item) === null ||
-      precoItem(item) === null,
-  ).length;
+  const totais = totaisItens(itens);
+  const valorEdital = paraNumeroOuNull(valorEstimado);
 
   return (
-    <section className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h2 className="text-xl font-bold text-slate-950 dark:text-white">
-            Planilha de Dimensionamento
-          </h2>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Edite quantidades e preços. Os custos mensais são recalculados
-            automaticamente.
+    <div className="flex flex-col gap-6 xl:flex-row xl:items-stretch">
+      <section className="min-w-0 flex-1 space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="text-xl font-bold text-slate-950 dark:text-white">
+              Planilha de Dimensionamento
+            </h2>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              Edite quantidades e preços. Os custos mensais são recalculados
+              automaticamente.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void gerarComIA()}
+              disabled={ocupado || isLoading}
+              className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+            >
+              {gerando ? "Lendo o edital..." : "Gerar com IA"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void salvar()}
+              disabled={ocupado || isLoading}
+              className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {salvando ? "Salvando..." : "Salvar alterações"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void exportarExcel()}
+              disabled={ocupado || isLoading}
+              className="rounded-xl bg-violet-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-800 disabled:opacity-50"
+            >
+              {exportando ? "Exportando..." : "Exportar para Excel"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void carregar()}
+              disabled={isLoading || ocupado}
+              className="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+            >
+              {isLoading ? "Atualizando..." : "Recarregar"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setChatAberto((aberto) => !aberto)}
+              aria-pressed={chatAberto}
+              className={`rounded-xl px-4 py-2.5 text-sm font-semibold text-white ${
+                chatAberto
+                  ? "bg-slate-600 hover:bg-slate-700"
+                  : "bg-sky-600 hover:bg-sky-700"
+              }`}
+            >
+              {chatAberto ? "Recolher assistente" : "💬 Abrir assistente"}
+            </button>
+          </div>
+        </header>
+
+        {erro && (
+          <div
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/50 dark:text-red-200"
+          >
+            {erro}
+          </div>
+        )}
+
+        {sucesso && (
+          <div
+            role="status"
+            className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200"
+          >
+            {sucesso}
+          </div>
+        )}
+
+        {alertas.length > 0 && (
+          <div className="max-h-56 overflow-y-auto rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+            <h4 className="mb-2 font-semibold">Alertas e pendências da leitura</h4>
+            <ul className="list-inside list-disc space-y-1">
+              {alertas.map((alerta, index) => (
+                <li key={`${index}-${alerta}`}>{alerta}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {isLoading ? (
+          <p className="p-8 text-center text-sm text-slate-500">
+            Carregando dimensionamento...
           </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => void gerarComIA()}
-            disabled={ocupado || isLoading}
-            className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-          >
-            {gerando ? "Lendo o edital..." : "Gerar com IA"}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void salvar()}
-            disabled={ocupado || isLoading}
-            className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-          >
-            {salvando ? "Salvando..." : "Salvar alterações"}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void exportarExcel()}
-            disabled={ocupado || isLoading}
-            className="rounded-xl bg-violet-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-800 disabled:opacity-50"
-          >
-            {exportando ? "Exportando..." : "Exportar para Excel"}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void carregar()}
-            disabled={isLoading || ocupado}
-            className="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
-          >
-            {isLoading ? "Atualizando..." : "Recarregar"}
-          </button>
-        </div>
-      </header>
-
-      {erro && (
-        <div
-          role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/50 dark:text-red-200"
-        >
-          {erro}
-        </div>
-      )}
-
-      {sucesso && (
-        <div
-          role="status"
-          className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200"
-        >
-          {sucesso}
-        </div>
-      )}
-
-      {alertas.length > 0 && (
-        <div className="max-h-56 overflow-y-auto rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-          <h4 className="mb-2 font-semibold">Alertas e pendências da leitura</h4>
-          <ul className="list-inside list-disc space-y-1">
-            {alertas.map((alerta, index) => (
-              <li key={`${index}-${alerta}`}>{alerta}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {isLoading ? (
-        <p className="p-8 text-center text-sm text-slate-500">
-          Carregando dimensionamento...
-        </p>
-      ) : (
-        <>
-          <section className="space-y-3">
-            <div>
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                Dados gerais do dimensionamento
-              </h3>
-              <p className="text-sm text-slate-500">
-                Informações gerais e premissas utilizadas na composição.
-              </p>
-            </div>
-
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-              Resumo do escopo
-              <textarea
-                value={resumoEscopo}
-                onChange={(e) => setResumoEscopo(e.target.value)}
-                rows={3}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                placeholder="Descreva o escopo do dimensionamento..."
-              />
-            </label>
-
-            {premissas.length > 0 && (
-              <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-                <h4 className="mb-2 text-sm font-semibold text-slate-800 dark:text-slate-200">
-                  Premissas identificadas
-                </h4>
-                <ul className="list-inside list-disc space-y-1 text-sm text-slate-600 dark:text-slate-400">
-                  {premissas.map((premissa, index) => (
-                    <li key={`${index}-${premissa}`}>{premissa}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </section>
-
-          <section className="space-y-4">
-            <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+        ) : (
+          <>
+            <section className="space-y-3">
               <div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                  Itens do dimensionamento
+                  Dados gerais do dimensionamento
                 </h3>
                 <p className="text-sm text-slate-500">
-                  Cadastre e ajuste os custos por grupo, periodicidade e
-                  quantidade.
+                  Informações gerais e premissas utilizadas na composição.
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={adicionarItemUniversal}
-                className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800"
-              >
-                + Adicionar item
-              </button>
-            </div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Resumo do escopo
+                <textarea
+                  value={resumoEscopo}
+                  onChange={(e) => setResumoEscopo(e.target.value)}
+                  rows={3}
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  placeholder="Descreva o escopo do dimensionamento..."
+                />
+              </label>
 
-            {itensUniversais.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">
-                Nenhum item no dimensionamento. Clique em &quot;Gerar com
-                IA&quot; para a leitura do edital ou adicione um item
-                manualmente.
+              {premissas.length > 0 && (
+                <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+                  <h4 className="mb-2 text-sm font-semibold text-slate-800 dark:text-slate-200">
+                    Premissas identificadas
+                  </h4>
+                  <ul className="list-inside list-disc space-y-1 text-sm text-slate-600 dark:text-slate-400">
+                    {premissas.map((premissa, index) => (
+                      <li key={`${index}-${premissa}`}>{premissa}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+
+            <section className="space-y-4">
+              <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+                    Itens do dimensionamento
+                  </h3>
+                  <p className="text-sm text-slate-500">
+                    Cadastre e ajuste os custos por grupo, periodicidade e quantidade.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={adicionarItem}
+                  className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800"
+                >
+                  + Adicionar item
+                </button>
               </div>
-            ) : (
-              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
-                <table className="w-full min-w-300 border-collapse text-sm">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                      <th className="p-3 text-left">Descrição</th>
-                      <th className="p-3 text-left">Grupo</th>
-                      <th className="p-3 text-left">Unidade</th>
-                      <th className="p-3 text-right">Quantidade</th>
-                      <th className="p-3 text-right">Preço unitário</th>
-                      <th className="p-3 text-left">Periodicidade</th>
-                      <th className="p-3 text-right">Depr. (meses)</th>
-                      <th className="p-3 text-right">Subtotal</th>
-                      <th className="p-3 text-right">Custo mensal</th>
-                      <th className="p-3 text-center">Ação</th>
-                    </tr>
-                  </thead>
 
-                  <tbody>
-                    {itensUniversais.map((item) => {
-                      const quantidade = quantidadeItem(item);
-                      const preco = precoItem(item);
-                      const subtotal = subtotalItem(item);
-                      const custoMensal = custoMensalItem(item);
-                      const periodicidade = normalizarPeriodicidade(
-                        item.periodicidade,
-                      );
+              {itens.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">
+                  Nenhum item no dimensionamento. Clique em &quot;Gerar com IA&quot;
+                  para a leitura do edital ou adicione um item manualmente.
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                  <table className="w-full min-w-300 border-collapse text-sm">
+                    <thead>
+                      <tr className="bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                        <th className="p-3 text-left">Descrição</th>
+                        <th className="p-3 text-left">Grupo</th>
+                        <th className="p-3 text-left">Unidade</th>
+                        <th className="p-3 text-right">Quantidade</th>
+                        <th className="p-3 text-right">Preço unitário</th>
+                        <th className="p-3 text-left">Periodicidade</th>
+                        <th className="p-3 text-right">Depr. (meses)</th>
+                        <th className="p-3 text-right">Subtotal</th>
+                        <th className="p-3 text-right">Custo mensal</th>
+                        <th className="p-3 text-center">Ação</th>
+                      </tr>
+                    </thead>
 
-                      const motivos: string[] = [];
-                      if (quantidade === null) motivos.push("quantidade");
-                      if (preco === null) motivos.push("preço");
+                    <tbody>
+                      {itens.map((item) => {
+                        const r = calcularLinhaItem(item);
+                        const periodicidade = normalizarPeriodicidade(item.periodicidade);
 
-                      const pendente =
-                        item.requer_validacao === true || motivos.length > 0;
+                        return (
+                          <tr
+                            key={item.id}
+                            className="border-t border-slate-200 align-top text-slate-800 dark:border-slate-700 dark:text-slate-200"
+                          >
+                            <td className="p-2">
+                              <input
+                                value={item.item ?? item.nome ?? ""}
+                                onChange={(e) =>
+                                  atualizarItem(item.id!, {
+                                    item: e.target.value,
+                                    nome: e.target.value,
+                                  })
+                                }
+                                className="w-56 rounded border border-slate-300 bg-transparent p-2 dark:border-slate-600"
+                              />
 
-                      return (
-                        <tr
-                          key={item.id}
-                          className="border-t border-slate-200 align-top text-slate-800 dark:border-slate-700 dark:text-slate-200"
-                        >
-                          <td className="p-2">
-                            <input
-                              value={item.item ?? item.nome ?? ""}
-                              onChange={(e) =>
-                                atualizarItemUniversal(item.id!, {
-                                  item: e.target.value,
-                                  nome: e.target.value,
-                                })
-                              }
-                              className="w-56 rounded border border-slate-300 bg-transparent p-2 dark:border-slate-600"
-                            />
+                              {r.pendente && (
+                                <span className="mt-1 block text-xs text-amber-600">
+                                  {r.motivosPendencia.length > 0
+                                    ? `Pendente: ${r.motivosPendencia.join(" e ")}`
+                                    : "Requer validação"}
+                                  {item.requer_validacao === true && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        atualizarItem(item.id!, { requer_validacao: false })
+                                      }
+                                      className="ml-2 underline hover:text-amber-800"
+                                    >
+                                      Marcar como validado
+                                    </button>
+                                  )}
+                                </span>
+                              )}
 
-                            {pendente && (
-                              <span className="mt-1 block text-xs text-amber-600">
-                                {motivos.length > 0
-                                  ? `Pendente: ${motivos.join(" e ")}`
-                                  : "Requer validação"}
-                                {item.requer_validacao === true && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      atualizarItemUniversal(item.id!, {
-                                        requer_validacao: false,
-                                      })
-                                    }
-                                    className="ml-2 underline hover:text-amber-800"
-                                  >
-                                    Marcar como validado
-                                  </button>
-                                )}
-                              </span>
-                            )}
+                              {(item.pagina_origem || item.trecho_origem) && (
+                                <span
+                                  className="mt-1 block max-w-56 text-xs text-slate-500"
+                                  title={item.trecho_origem ?? ""}
+                                >
+                                  Edital
+                                  {item.pagina_origem ? `, p. ${item.pagina_origem}` : ""}
+                                  {item.trecho_origem
+                                    ? `: “${item.trecho_origem.slice(0, 90)}${
+                                        item.trecho_origem.length > 90 ? "…" : ""
+                                      }”`
+                                    : ""}
+                                </span>
+                              )}
 
-                            {(item.pagina_origem || item.trecho_origem) && (
-                              <span
-                                className="mt-1 block max-w-56 text-xs text-slate-500"
-                                title={item.trecho_origem ?? ""}
+                              {item.observacoes && (
+                                <span className="mt-1 block text-xs text-slate-500">
+                                  {item.observacoes}
+                                </span>
+                              )}
+
+                              {item.fornecido_por === "contratante" && (
+                                <span className="mt-1 block text-xs font-semibold text-sky-600">
+                                  Fornecido pela contratante
+                                </span>
+                              )}
+                            </td>
+
+                            <td className="p-2">
+                              <select
+                                value={normalizarGrupo(item.grupo)}
+                                onChange={(e) =>
+                                  atualizarItem(item.id!, { grupo: e.target.value })
+                                }
+                                className="w-44 rounded border border-slate-300 bg-white p-2 dark:border-slate-600 dark:bg-slate-900"
                               >
-                                Edital
-                                {item.pagina_origem
-                                  ? `, p. ${item.pagina_origem}`
-                                  : ""}
-                                {item.trecho_origem
-                                  ? `: “${item.trecho_origem.slice(0, 90)}${
-                                      item.trecho_origem.length > 90 ? "…" : ""
-                                    }”`
-                                  : ""}
-                              </span>
-                            )}
+                                {GRUPOS.map((grupo) => (
+                                  <option key={grupo.value} value={grupo.value}>
+                                    {grupo.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
 
-                            {item.observacoes && (
-                              <span className="mt-1 block text-xs text-slate-500">
-                                {item.observacoes}
-                              </span>
-                            )}
+                            <td className="p-2">
+                              <input
+                                value={item.unidade ?? ""}
+                                onChange={(e) =>
+                                  atualizarItem(item.id!, { unidade: e.target.value })
+                                }
+                                className="w-16 rounded border border-slate-300 bg-transparent p-2 dark:border-slate-600"
+                              />
+                            </td>
 
-                            {item.fornecido_por === "contratante" && (
-                              <span className="mt-1 block text-xs font-semibold text-sky-600">
-                                Fornecido pela contratante
-                              </span>
-                            )}
-                          </td>
-
-                          <td className="p-2">
-                            <select
-                              value={normalizarGrupo(item.grupo)}
-                              onChange={(e) =>
-                                atualizarItemUniversal(item.id!, {
-                                  grupo: e.target.value,
-                                })
-                              }
-                              className="w-44 rounded border border-slate-300 bg-white p-2 dark:border-slate-600 dark:bg-slate-900"
-                            >
-                              {GRUPOS.map((grupo) => (
-                                <option key={grupo.value} value={grupo.value}>
-                                  {grupo.label}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-
-                          <td className="p-2">
-                            <input
-                              value={item.unidade ?? ""}
-                              onChange={(e) =>
-                                atualizarItemUniversal(item.id!, {
-                                  unidade: e.target.value,
-                                })
-                              }
-                              className="w-16 rounded border border-slate-300 bg-transparent p-2 dark:border-slate-600"
-                            />
-                          </td>
-
-                          <td className="p-2 text-right">
-                            <NumInput
-                              value={quantidade}
-                              onChange={(n) =>
-                                atualizarItemUniversal(item.id!, {
-                                  quantidade: n,
-                                  quantidade_padrao: n,
-                                })
-                              }
-                            />
-                          </td>
-
-                          <td className="p-2 text-right">
-                            <NumInput
-                              step="0.01"
-                              value={preco}
-                              onChange={(n) =>
-                                atualizarItemUniversal(item.id!, {
-                                  preco_unitario_estimado: n,
-                                  preco_unitario: n,
-                                })
-                              }
-                            />
-                          </td>
-
-                          <td className="p-2">
-                            <select
-                              value={periodicidade}
-                              onChange={(e) =>
-                                atualizarItemUniversal(item.id!, {
-                                  periodicidade: e.target.value,
-                                })
-                              }
-                              className="w-36 rounded border border-slate-300 bg-white p-2 dark:border-slate-600 dark:bg-slate-900"
-                            >
-                              {PERIODICIDADES.map((periodo) => (
-                                <option key={periodo.value} value={periodo.value}>
-                                  {periodo.label}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-
-                          <td className="p-2 text-right">
-                            {periodicidade === "DEPRECIACAO" ? (
+                            <td className="p-2 text-right">
                               <NumInput
-                                width="w-16"
-                                value={numeroOuNull(item.depreciacao_meses)}
+                                value={r.quantidade}
                                 onChange={(n) =>
-                                  atualizarItemUniversal(item.id!, {
-                                    depreciacao_meses: n,
+                                  atualizarItem(item.id!, {
+                                    quantidade: n,
+                                    quantidade_padrao: n,
                                   })
                                 }
                               />
-                            ) : (
-                              <span className="text-slate-400">—</span>
-                            )}
-                          </td>
+                            </td>
 
-                          <td className="p-2 text-right font-semibold">
-                            {subtotal === null ? "—" : brl(subtotal)}
-                          </td>
+                            <td className="p-2 text-right">
+                              <NumInput
+                                step="0.01"
+                                value={r.precoUnitario}
+                                onChange={(n) =>
+                                  atualizarItem(item.id!, {
+                                    preco_unitario_estimado: n,
+                                    preco_unitario: n,
+                                  })
+                                }
+                              />
+                            </td>
 
-                          <td className="p-2 text-right font-semibold text-red-600">
-                            {custoMensal === null ? "—" : brl(custoMensal)}
-                          </td>
+                            <td className="p-2">
+                              <select
+                                value={periodicidade}
+                                onChange={(e) =>
+                                  atualizarItem(item.id!, { periodicidade: e.target.value })
+                                }
+                                className="w-36 rounded border border-slate-300 bg-white p-2 dark:border-slate-600 dark:bg-slate-900"
+                              >
+                                {PERIODICIDADES.map((periodo) => (
+                                  <option key={periodo.value} value={periodo.value}>
+                                    {periodo.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
 
-                          <td className="p-2 text-center">
-                            <button
-                              type="button"
-                              onClick={() => removerItemUniversal(item.id!)}
-                              className="rounded px-2 py-1 text-red-600 hover:bg-red-50 dark:hover:bg-red-950"
-                              aria-label="Remover item"
-                              title="Remover item"
-                            >
-                              Remover
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                            <td className="p-2 text-right">
+                              {periodicidade === "DEPRECIACAO" ? (
+                                <NumInput
+                                  width="w-16"
+                                  value={paraNumeroOuNull(item.depreciacao_meses)}
+                                  onChange={(n) =>
+                                    atualizarItem(item.id!, { depreciacao_meses: n })
+                                  }
+                                />
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>
+
+                            <td className="p-2 text-right font-semibold">
+                              {r.subtotal === null ? "—" : brl(r.subtotal)}
+                            </td>
+
+                            <td className="p-2 text-right font-semibold text-red-600">
+                              {r.custoMensal === null ? "—" : brl(r.custoMensal)}
+                            </td>
+
+                            <td className="p-2 text-center">
+                              <button
+                                type="button"
+                                onClick={() => removerItem(item.id!)}
+                                className="rounded px-2 py-1 text-red-600 hover:bg-red-50 dark:hover:bg-red-950"
+                                aria-label="Remover item"
+                                title="Remover item"
+                              >
+                                Remover
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+                  <p className="text-sm text-slate-500">Total estimado dos itens</p>
+                  <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
+                    {brl(totais.estimado)}
+                  </p>
+                  {valorEdital !== null && (
+                    <p className="mt-1 text-xs text-slate-500">
+                      Valor do edital: {brl(valorEdital)}
+                    </p>
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+                  <p className="text-sm text-slate-500">Custo mensal calculado</p>
+                  <p className="mt-1 text-xl font-bold text-red-600">
+                    {brl(totais.mensal)}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+                  <p className="text-sm text-slate-500">Únicos / por demanda</p>
+                  <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
+                    {brl(totais.unico + totais.porDemanda)}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Fora do custo mensal
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+                  <p className="text-sm text-slate-500">Itens pendentes de validação</p>
+                  <p
+                    className={`mt-1 text-xl font-bold ${
+                      totais.pendentes > 0 ? "text-amber-600" : "text-emerald-600"
+                    }`}
+                  >
+                    {totais.pendentes}
+                  </p>
+                </div>
               </div>
-            )}
 
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                <p className="text-sm text-slate-500">
-                  Total estimado dos itens
+              {totais.pendentes > 0 && (
+                <p className="text-xs text-slate-500">
+                  Os totais somam apenas itens com quantidade e preço informados.
                 </p>
-                <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
-                  {brl(totalUniversalEstimado)}
-                </p>
-              </div>
+              )}
+            </section>
+          </>
+        )}
+      </section>
 
-              <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                <p className="text-sm text-slate-500">
-                  Custo mensal calculado dos itens
-                </p>
-                <p className="mt-1 text-xl font-bold text-red-600">
-                  {brl(totalUniversalMensal)}
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                <p className="text-sm text-slate-500">
-                  Itens pendentes de validação
-                </p>
-                <p
-                  className={`mt-1 text-xl font-bold ${
-                    totalPendentes > 0 ? "text-amber-600" : "text-emerald-600"
-                  }`}
-                >
-                  {totalPendentes}
-                </p>
-              </div>
-            </div>
-
-            {totalPendentes > 0 && (
-              <p className="text-xs text-slate-500">
-                Os totais somam apenas itens com quantidade e preço informados.
-              </p>
-            )}
-          </section>
-        </>
-      )}
-    </section>
+      <ChatDimensionamento
+        editalId={editalId}
+        itens={itens}
+        aberto={chatAberto}
+        onFechar={() => setChatAberto(false)}
+        onItensAtualizados={aplicarAjustesDoAgente}
+        podeDesfazer={itensAnteriores !== null}
+        onDesfazer={desfazerAjusteDoAgente}
+      />
+    </div>
   );
 }

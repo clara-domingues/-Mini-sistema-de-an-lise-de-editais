@@ -58,7 +58,8 @@ export default function EditaisKanbanPage() {
   const [status, setStatus] = useState("a_fazer");
   const [estimatedValue, setEstimatedValue] = useState("");
   const [deadline, setDeadline] = useState("");
-  const [pdfFiles, setPdfFiles] = useState<File[]>([]);
+  const [mainFile, setMainFile] = useState<File | null>(null);
+  const [annexFiles, setAnnexFiles] = useState<File[]>([]);
   const [formLoading, setFormLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -198,8 +199,35 @@ export default function EditaisKanbanPage() {
 
   async function handleCreateBid(e: React.FormEvent) {
     e.preventDefault();
+
     if (!title.trim() || !clientId) {
-      setErrorMsg("Preencha o título e selecione um cliente/órgão.");
+      setErrorMsg("Preencha o tÃ­tulo e selecione um cliente/Ã³rgÃ£o.");
+      return;
+    }
+
+    if (mainFile && !mainFile.name.toLowerCase().endsWith(".pdf")) {
+      setErrorMsg("O documento principal precisa ser um arquivo PDF.");
+      return;
+    }
+
+    const totalFiles = annexFiles.length + (mainFile ? 1 : 0);
+
+    if (totalFiles > 10) {
+      setErrorMsg("VocÃª pode enviar no mÃ¡ximo 10 documentos por edital.");
+      return;
+    }
+
+    const allFiles = [...(mainFile ? [mainFile] : []), ...annexFiles];
+
+    if (allFiles.some((file) => file.size > 15 * 1024 * 1024)) {
+      setErrorMsg("Cada documento deve ter no mÃ¡ximo 15 MB.");
+      return;
+    }
+
+    const totalSize = allFiles.reduce((total, file) => total + file.size, 0);
+
+    if (totalSize > 50 * 1024 * 1024) {
+      setErrorMsg("O tamanho total dos documentos nÃ£o pode ultrapassar 50 MB.");
       return;
     }
 
@@ -207,40 +235,34 @@ export default function EditaisKanbanPage() {
     setErrorMsg(null);
 
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      const formData = new FormData();
 
-      let fileUrl = null;
+      formData.append("title", title.trim());
+      formData.append("description", description.trim());
+      formData.append("client_id", clientId);
+      formData.append("status", status);
+      formData.append("estimated_value", estimatedValue || "0");
+      formData.append("deadline", deadline || "");
 
-      if (pdfFiles.length > 0) {
-        const file = pdfFiles[0];
-        const fileExt = file.name.split(".").pop();
-        const fileName = `${Date.now()}_${Math.random().toString(36).substring(2)}.${fileExt}`;
-        const { data: storageData, error: uploadErr } = await supabase.storage
-          .from("editais")
-          .upload(fileName, file);
-
-        if (uploadErr) {
-          console.warn("Aviso ao carregar PDF no storage:", uploadErr.message);
-        } else if (storageData) {
-          fileUrl = storageData.path;
-        }
+      if (mainFile) {
+        formData.append("mainFile", mainFile);
       }
 
-      const { error } = await supabase.from("bids").insert([
-        {
-          title: title.trim(),
-          description: description.trim() || null,
-          client_id: clientId,
-          status,
-          estimated_value: estimatedValue ? parseFloat(estimatedValue) : 0,
-          deadline: deadline || null,
-          ...(fileUrl ? { pdf_url: fileUrl } : {}),
-          ...(user?.id ? { tenant_id: user.id } : {}),
-        },
-      ]);
+      annexFiles.forEach((file) => {
+        formData.append("annexes", file);
+      });
 
-      if (error) {
-        throw new Error(`Erro (${error.code}): ${error.message}`);
+      const response = await fetch("/api/editais", {
+        method: "POST",
+        body: formData,
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          result.error || result.message || "NÃ£o foi possÃ­vel cadastrar o edital."
+        );
       }
 
       setTitle("");
@@ -249,18 +271,21 @@ export default function EditaisKanbanPage() {
       setStatus("a_fazer");
       setEstimatedValue("");
       setDeadline("");
-      setPdfFiles([]);
+      setMainFile(null);
+      setAnnexFiles([]);
       setShowNewClientInput(false);
       setModalOpen(false);
+
       await loadData(false);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Erro ao cadastrar edital.";
+      const msg =
+        err instanceof Error ? err.message : "Erro ao cadastrar edital.";
+
       setErrorMsg(msg);
     } finally {
       setFormLoading(false);
     }
   }
-
   function openEditModal(bid: Bid, e: React.MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
@@ -677,46 +702,71 @@ export default function EditaisKanbanPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Documentos / Ficheiros do Edital (PDF/Outros)
+                  Documento principal do edital (PDF)
                 </label>
-                <div className="flex items-center gap-3">
-                  <label
-                    htmlFor="multiple-file-upload"
-                    className="cursor-pointer rounded-xl bg-blue-50 dark:bg-blue-950 px-4 py-2 text-xs font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900 border border-slate-300 dark:border-slate-700 transition"
-                  >
-                    Escolher ficheiros
-                  </label>
-                  <input
-                    id="multiple-file-upload"
-                    type="file"
-                    multiple
-                    accept=".pdf,.doc,.docx,.xls,.xlsx"
-                    onChange={(e) => {
-                      if (e.target.files) {
-                        const selectedFiles = Array.from(e.target.files);
-                        setPdfFiles((prev) => [...prev, ...selectedFiles]);
-                      }
-                    }}
-                    className="hidden"
-                  />
-                  <span className="text-xs text-slate-500 dark:text-slate-400">
-                    {pdfFiles.length === 0
-                      ? "Nenhum ficheiro escolhido"
-                      : `${pdfFiles.length} ficheiro(s) selecionado(s)`}
-                  </span>
-                </div>
 
-                {pdfFiles.length > 0 && (
-                  <ul className="mt-2 max-h-28 overflow-y-auto space-y-1 text-xs text-slate-700 dark:text-slate-300">
-                    {pdfFiles.map((file, index) => (
-                      <li key={index} className="flex items-center justify-between rounded-lg bg-slate-100 dark:bg-slate-800 px-3 py-1.5 border border-slate-200 dark:border-slate-700">
+                <input
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] || null;
+                    setMainFile(file);
+                    e.target.value = "";
+                  }}
+                  className="block w-full text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:rounded-xl file:border file:border-slate-300 file:bg-blue-50 file:px-4 file:py-2 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
+                />
+
+                {mainFile && (
+                  <div className="mt-2 flex items-center justify-between rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800">
+                    <span className="min-w-0 truncate">{mainFile.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => setMainFile(null)}
+                      className="ml-2 shrink-0 font-bold text-red-500"
+                    >
+                      Remover
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Documentos anexos (PDF, Word e Excel)
+                </label>
+
+                <input
+                  type="file"
+                  multiple
+                  accept=".pdf,.doc,.docx,.xls,.xlsx"
+                  onChange={(e) => {
+                    const selectedFiles = Array.from(e.target.files || []);
+                    setAnnexFiles((prev) => [...prev, ...selectedFiles]);
+                    e.target.value = "";
+                  }}
+                  className="block w-full text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:rounded-xl file:border file:border-slate-300 file:bg-blue-50 file:px-4 file:py-2 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
+                />
+
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  MÃ¡ximo de 10 documentos no total, 15 MB por arquivo e 50 MB no total.
+                </p>
+
+                {annexFiles.length > 0 && (
+                  <ul className="mt-2 max-h-32 space-y-1 overflow-y-auto text-xs text-slate-700 dark:text-slate-300">
+                    {annexFiles.map((file, index) => (
+                      <li
+                        key={`${file.name}-${index}`}
+                        className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 dark:border-slate-700 dark:bg-slate-800"
+                      >
                         <span className="min-w-0 flex-1 truncate">{file.name}</span>
                         <button
                           type="button"
-                          onClick={() => setPdfFiles(pdfFiles.filter((_, i) => i !== index))}
-                          className="ml-2 shrink-0 text-red-500 hover:text-red-700 font-bold"
+                          onClick={() =>
+                            setAnnexFiles((prev) => prev.filter((_, i) => i !== index))
+                          }
+                          className="ml-2 shrink-0 font-bold text-red-500 hover:text-red-700"
                         >
-                          ✕
+                          Remover
                         </button>
                       </li>
                     ))}
@@ -890,13 +940,14 @@ export default function EditaisKanbanPage() {
       {/* Modal de Chat IA */}
       {chatOpen && selectedBid && (
         <ChatEditalModal
-          isOpen={chatOpen}
-          onClose={() => {
-            setChatOpen(false);
-            setSelectedBid(null);
-          }}
-          editalTitle={selectedBid.title}
-        />
+  isOpen={chatOpen}
+  onClose={() => {
+    setChatOpen(false);
+    setSelectedBid(null);
+  }}
+  editalId={selectedBid.id}
+  editalTitle={selectedBid.title}
+/>
       )}
     </div>
   );
