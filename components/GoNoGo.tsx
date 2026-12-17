@@ -143,7 +143,7 @@ export default function GoNoGo({
 
         setSavedMessage("Requisitos extraídos e salvos com sucesso pela IA!");
       } else {
-        setErr("A IA não retornou requisitos para este edital.");
+        setErr("A IA não retornou requisitos para esta oportunidade.");
       }
     } catch (e) {
       setErr(getErrorMessage(e));
@@ -628,7 +628,7 @@ export default function GoNoGo({
               </div>
 
               <Link
-                href={`/editais/${bidId}/proposta`}
+                href={`/oportunidades/${bidId}/proposta`}
                 className="inline-flex min-h-10 items-center justify-center rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900"
               >
                 Montar proposta →

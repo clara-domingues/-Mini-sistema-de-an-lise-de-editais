@@ -1,0 +1,382 @@
+.layout {
+  min-width: 0;
+  container: fluxo-bid / inline-size;
+}
+
+.panel {
+  padding: 24px;
+  border: 1px solid #244438;
+  border-radius: 24px;
+  color: #f1faf4;
+  background:
+    radial-gradient(ellipse at 88% 0%, #1b4436 0, transparent 54%),
+    linear-gradient(110deg, #122c24, #102720);
+  box-shadow: 0 16px 40px #0f30231a;
+  isolation: isolate;
+  position: relative;
+}
+
+.panel::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background-image:
+    linear-gradient(#c2edd50b 1px, transparent 1px),
+    linear-gradient(90deg, #c2edd50b 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: linear-gradient(140deg, transparent 2%, #000 90%);
+  pointer-events: none;
+  content: "";
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding-bottom: 17px;
+  border-bottom: 1px solid #b9e5ca25;
+}
+
+.header h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+
+.subtitle {
+  margin: 0.2rem 0 0;
+  color: #b9cfc2;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.diagramIcon {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  width: 33px;
+  height: 33px;
+  border: 1px solid #86e9b639;
+  border-radius: 9px;
+  color: #a0edbe;
+  background: #7de4ab16;
+}
+
+.diagramIcon::before {
+  position: absolute;
+  width: 16px;
+  height: 1px;
+  background: currentColor;
+  content: "";
+}
+
+.diagramIcon i {
+  z-index: 1;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 25px 104px 25px minmax(0, 1fr);
+  align-items: center;
+  margin-top: 22px;
+}
+
+.group {
+  min-width: 0;
+}
+
+.label {
+  margin: 0 0 9px;
+  color: #b9cfc2;
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.items {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.items li {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-height: 0;
+  padding: 8px 11px;
+  border: 1px solid #c2edd521;
+  border-radius: 9px;
+  background: #1b362d;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.itemHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.items strong {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.items > li > span {
+  color: #b5ccbf;
+  font-size: 0.6875rem;
+  line-height: 1.4;
+}
+
+.glossario {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.glossarioBtn {
+  display: inline-grid;
+  width: 1rem;
+  height: 1rem;
+  place-items: center;
+  border: 1px solid #86e9b66a;
+  border-radius: 999px;
+  color: #b7f0cd;
+  background: #7de4ab1f;
+  font-size: 0.625rem;
+  font-weight: 700;
+  font-style: italic;
+  font-family: Georgia, "Times New Roman", serif;
+  line-height: 1;
+  cursor: help;
+}
+
+.glossarioBtn:hover,
+.glossarioBtn:focus-visible {
+  color: #102720;
+  background: #a0edbe;
+  border-color: #a0edbe;
+  outline: none;
+}
+
+.glossarioTip {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  left: 50%;
+  width: min(16.5rem, 70cqi);
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #86e9b655;
+  border-radius: 0.65rem;
+  color: #e8f8ee;
+  background: #0d241c;
+  box-shadow: 0 10px 28px #04140e66;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(4px);
+  transition:
+    opacity 140ms ease,
+    transform 140ms ease;
+}
+
+.glossarioTip strong {
+  display: block;
+  margin-bottom: 0.25rem;
+  color: #a0edbe;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.glossarioTip span {
+  display: block;
+  color: #c5dbc9;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.glossario:hover .glossarioTip,
+.glossario:focus-within .glossarioTip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.outputs li {
+  border-color: #8be0af3d;
+  background: #1d3b30;
+}
+
+.engine {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 14px 7px;
+  border: 1px solid #c0f2d2;
+  border-radius: 13px;
+  color: #123829;
+  text-align: center;
+  background: linear-gradient(160deg, #c7f4d7, #83dca7);
+  box-shadow: 0 0 0 4px #b8f1ca14, 0 7px 28px #7bdfa43d;
+}
+
+.engineIcon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-bottom: 4px;
+  border-radius: 9px;
+  color: #cbf4db;
+  background: #184533;
+  font-size: 1.2rem;
+}
+
+.engine h3 {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 730;
+  line-height: 1.2;
+}
+
+.engine p {
+  margin: 0;
+  color: #28523c;
+  font-size: 0.6875rem;
+  font-weight: 570;
+  line-height: 1.25;
+}
+
+.connector {
+  position: relative;
+  display: block;
+  width: calc(100% - 8px);
+  height: 1px;
+  margin-inline: auto;
+  color: #85e4ab;
+  background: currentColor;
+  opacity: 0.75;
+}
+
+.connector::after {
+  position: absolute;
+  top: -2px;
+  right: 0;
+  width: 5px;
+  height: 5px;
+  border-top: 1px solid currentColor;
+  border-right: 1px solid currentColor;
+  transform: rotate(45deg);
+  content: "";
+}
+
+@container fluxo-bid (max-width: 510px) {
+  .panel {
+    padding: 16px;
+    border-radius: 20px;
+  }
+
+  .header {
+    padding-bottom: 11px;
+  }
+
+  .diagramIcon {
+    width: 29px;
+    height: 29px;
+  }
+
+  .flow {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 14px;
+  }
+
+  .label {
+    margin-bottom: 6px;
+  }
+
+  .items {
+    gap: 0;
+    border: 1px solid #c2edd521;
+    border-radius: 9px;
+    background: #1b362d;
+  }
+
+  .outputs {
+    border-color: #8be0af3d;
+    background: #1d3b30;
+  }
+
+  .items li {
+    display: grid;
+    gap: 2px;
+    min-height: auto;
+    padding: 8px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .glossarioTip {
+    left: 0;
+    transform: translateY(4px);
+    width: min(15rem, calc(100cqi - 2rem));
+  }
+
+  .glossario:hover .glossarioTip,
+  .glossario:focus-within .glossarioTip {
+    transform: translateY(0);
+  }
+
+  .items li + li {
+    border-top: 1px solid #c2edd521;
+  }
+
+  .engine {
+    justify-self: stretch;
+    grid-template-columns: auto minmax(0, 1fr);
+    justify-items: start;
+    gap: 1px 9px;
+    padding: 7px 10px;
+    text-align: left;
+  }
+
+  .engineIcon {
+    grid-row: span 2;
+    align-self: center;
+    width: 29px;
+    height: 29px;
+    margin: 0;
+  }
+
+  .engine h3 {
+    align-self: end;
+  }
+
+  .connector {
+    width: 1px;
+    height: 11px;
+    margin-block: 5px;
+  }
+
+  .connector::after {
+    top: auto;
+    right: -2px;
+    bottom: 0;
+    transform: rotate(135deg);
+  }
+}

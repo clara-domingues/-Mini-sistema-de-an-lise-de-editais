@@ -240,7 +240,7 @@ export default function ClientesPage() {
           ) : clients.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-900 p-12 text-center shadow-sm">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">Nenhum cliente cadastrado</h3>
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Cadastre seu primeiro cliente para começar a organizar as licitações.</p>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Cadastre seu primeiro cliente para começar a organizar as oportunidades.</p>
               <button
                 onClick={handleOpenCreateModal}
                 className="mt-6 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"

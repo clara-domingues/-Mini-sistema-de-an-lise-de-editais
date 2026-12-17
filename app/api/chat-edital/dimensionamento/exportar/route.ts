@@ -1,5 +1,6 @@
+
 import { NextResponse } from "next/server";
-import * as XLSX from "xlsx";
+import ExcelJS from "exceljs";
 import {
   createServerClient,
   type CookieOptions,
@@ -53,6 +54,11 @@ type Dimensionamento = {
   funcoes?: Bloco[];
   valor_total_estimado?: number;
 };
+
+function numero(valor: unknown): number {
+  const resultado = Number(valor ?? 0);
+  return Number.isFinite(resultado) ? resultado : 0;
+}
 
 export async function POST(req: Request) {
   try {
@@ -134,7 +140,10 @@ export async function POST(req: Request) {
 
     if (editalError || !edital) {
       return NextResponse.json(
-        { success: false, error: "Edital não encontrado ou sem permissão." },
+        {
+          success: false,
+          error: "Edital não encontrado ou sem permissão.",
+        },
         { status: 404 }
       );
     }
@@ -144,12 +153,12 @@ export async function POST(req: Request) {
       : [];
 
     const linhasItens = itens.map((item) => {
-      const quantidade = Number(
-        item.quantidade ?? item.quantidade_padrao ?? 0
+      const quantidade = numero(
+        item.quantidade ?? item.quantidade_padrao
       );
 
-      const preco = Number(
-        item.preco_unitario_estimado ?? item.preco_unitario ?? 0
+      const preco = numero(
+        item.preco_unitario_estimado ?? item.preco_unitario
       );
 
       return {
@@ -159,10 +168,10 @@ export async function POST(req: Request) {
         Unidade: item.unidade ?? "UN",
         Quantidade: quantidade,
         "Preço unitário": preco,
-        Subtotal: Number(item.subtotal ?? quantidade * preco),
-        "Custo mensal": Number(item.custo_mensal ?? 0),
+        Subtotal: numero(item.subtotal ?? quantidade * preco),
+        "Custo mensal": numero(item.custo_mensal),
         Periodicidade: item.periodicidade ?? "MENSAL",
-        "Depreciação (meses)": Number(item.depreciacao_meses ?? 0),
+        "Depreciação (meses)": numero(item.depreciacao_meses),
         Origem: item.origem ?? "",
         "Requer validação": item.requer_validacao ? "SIM" : "NÃO",
         Justificativa: item.justificativa ?? "",
@@ -176,8 +185,8 @@ export async function POST(req: Request) {
     ).map((funcao) => ({
       Função: funcao.nome ?? "",
       Escala: funcao.escala ?? "",
-      "Insalubridade (%)": Number(funcao.insalubridade_pct ?? 0),
-      "Periculosidade (%)": Number(funcao.periculosidade_pct ?? 0),
+      "Insalubridade (%)": numero(funcao.insalubridade_pct),
+      "Periculosidade (%)": numero(funcao.periculosidade_pct),
       "Quantidade de itens": Array.isArray(funcao.linhas)
         ? funcao.linhas.length
         : 0,
@@ -191,7 +200,7 @@ export async function POST(req: Request) {
       },
       {
         Campo: "Valor total estimado",
-        Informação: Number(dimensionamento.valor_total_estimado ?? 0),
+        Informação: numero(dimensionamento.valor_total_estimado),
       },
       { Campo: "Total de itens", Informação: itens.length },
       {
@@ -200,36 +209,132 @@ export async function POST(req: Request) {
       },
     ];
 
-    const workbook = XLSX.utils.book_new();
+    const workbook = new ExcelJS.Workbook();
 
-    const sheetDados = XLSX.utils.json_to_sheet(dadosGerais);
-    const sheetItens = XLSX.utils.json_to_sheet(linhasItens);
-    const sheetFuncoes = XLSX.utils.json_to_sheet(linhasFuncoes);
+    workbook.creator = "BidMaster AI";
+    workbook.created = new Date();
+    workbook.modified = new Date();
 
-    const sheetPremissas = XLSX.utils.aoa_to_sheet([
-      ["PREMISSAS DO DIMENSIONAMENTO"],
-      ...(
-        Array.isArray(dimensionamento.premissas)
-          ? dimensionamento.premissas
-          : []
-      ).map((premissa) => [premissa]),
-    ]);
+    // Aba: Dados Gerais
+    const sheetDados = workbook.addWorksheet("Dados Gerais");
 
-    XLSX.utils.book_append_sheet(workbook, sheetDados, "Dados Gerais");
-    XLSX.utils.book_append_sheet(workbook, sheetItens, "Itens");
-    XLSX.utils.book_append_sheet(workbook, sheetFuncoes, "Funções");
-    XLSX.utils.book_append_sheet(workbook, sheetPremissas, "Premissas");
+    sheetDados.columns = [
+      { header: "Campo", key: "Campo", width: 32 },
+      { header: "Informação", key: "Informação", width: 65 },
+    ];
 
-    const excelBuffer = XLSX.write(workbook, {
-      bookType: "xlsx",
-      type: "buffer",
-    });
+    sheetDados.addRows(dadosGerais);
 
-    const arquivo = new Uint8Array(excelBuffer);
+    // Aba: Itens
+    const sheetItens = workbook.addWorksheet("Itens");
+
+    const colunasItens = [
+      { header: "Grupo", key: "Grupo", width: 22 },
+      { header: "Item", key: "Item", width: 40 },
+      { header: "Função", key: "Função", width: 25 },
+      { header: "Unidade", key: "Unidade", width: 14 },
+      { header: "Quantidade", key: "Quantidade", width: 15 },
+      { header: "Preço unitário", key: "Preço unitário", width: 18 },
+      { header: "Subtotal", key: "Subtotal", width: 18 },
+      { header: "Custo mensal", key: "Custo mensal", width: 18 },
+      { header: "Periodicidade", key: "Periodicidade", width: 18 },
+      {
+        header: "Depreciação (meses)",
+        key: "Depreciação (meses)",
+        width: 22,
+      },
+      { header: "Origem", key: "Origem", width: 25 },
+      {
+        header: "Requer validação",
+        key: "Requer validação",
+        width: 20,
+      },
+      { header: "Justificativa", key: "Justificativa", width: 45 },
+    ];
+
+    sheetItens.columns = colunasItens;
+    sheetItens.addRows(linhasItens);
+
+    // Aba: Funções
+    const sheetFuncoes = workbook.addWorksheet("Funções");
+
+    sheetFuncoes.columns = [
+      { header: "Função", key: "Função", width: 35 },
+      { header: "Escala", key: "Escala", width: 20 },
+      {
+        header: "Insalubridade (%)",
+        key: "Insalubridade (%)",
+        width: 22,
+      },
+      {
+        header: "Periculosidade (%)",
+        key: "Periculosidade (%)",
+        width: 22,
+      },
+      {
+        header: "Quantidade de itens",
+        key: "Quantidade de itens",
+        width: 22,
+      },
+    ];
+
+    sheetFuncoes.addRows(linhasFuncoes);
+
+    // Aba: Premissas
+    const sheetPremissas = workbook.addWorksheet("Premissas");
+
+    sheetPremissas.columns = [
+      { width: 90 },
+    ];
+
+    sheetPremissas.addRow(["PREMISSAS DO DIMENSIONAMENTO"]);
+
+    const premissas = Array.isArray(dimensionamento.premissas)
+      ? dimensionamento.premissas
+      : [];
+
+    for (const premissa of premissas) {
+      sheetPremissas.addRow([premissa]);
+    }
+
+    // Formatação dos cabeçalhos
+    for (const sheet of [
+      sheetDados,
+      sheetItens,
+      sheetFuncoes,
+    ]) {
+      const header = sheet.getRow(1);
+
+      header.font = {
+        bold: true,
+        color: { argb: "FFFFFFFF" },
+      };
+
+      header.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FF5B3A29" },
+      };
+
+      header.alignment = {
+        vertical: "middle",
+        wrapText: true,
+      };
+
+      sheet.views = [{ state: "frozen", ySplit: 1 }];
+      sheet.autoFilter = {
+        from: "A1",
+        to: `${sheet.getColumn(sheet.columnCount).letter}1`,
+      };
+    }
+
+    sheetPremissas.getRow(1).font = { bold: true, size: 14 };
+
+    const excelBuffer = await workbook.xlsx.writeBuffer();
 
     const nomeArquivo = `dimensionamento-${editalId}.xlsx`;
 
-    return new Response(arquivo, {
+    return new Response(new Uint8Array(excelBuffer), {
       status: 200,
       headers: {
         "Content-Type":

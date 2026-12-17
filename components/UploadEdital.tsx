@@ -80,7 +80,7 @@ export default function UploadEdital() {
 
       // Redireciona para o último edital enviado ou lista
       if (lastCreatedBidId) {
-        router.push(`/editais/${lastCreatedBidId}`);
+        router.push(`/oportunidades/${lastCreatedBidId}`);
       } else {
         router.refresh();
       }

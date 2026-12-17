@@ -1,7 +1,16 @@
 @import "tailwindcss";
+@source "./oportunidades";
+@source "../components";
 
 /* Faz o "dark:" do Tailwind responder à classe .dark no <html> */
 @custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-brand-blue: #2857e7;
+  --color-brand-blue-hover: #2046c2;
+  --color-brand-navy: #101c40;
+  --color-brand-soft: #a9baff;
+}
 
 :root {
   --background: #f1f5f9; /* slate-100 */
@@ -44,3 +53,33 @@ body {
 .proposta table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12px; }
 .proposta th, .proposta td { border: 1px solid #444; padding: 4px 6px; text-align: left; }
 .proposta th { background: #eee; }
+
+/* Destaque temporário ao navegar pelo Sumário / links internos do resumo */
+.topico-destacado-bid {
+  border-radius: 1rem;
+  outline: 2px solid color-mix(in srgb, var(--color-brand-blue) 70%, transparent);
+  outline-offset: 3px;
+  box-shadow:
+    0 0 0 6px color-mix(in srgb, var(--color-brand-blue) 14%, transparent),
+    0 8px 24px rgb(15 23 42 / 8%);
+  animation: topico-destacado-pulso 1.6s ease-out 1;
+}
+
+.dark .topico-destacado-bid {
+  outline-color: color-mix(in srgb, var(--color-brand-soft) 75%, transparent);
+  box-shadow:
+    0 0 0 6px color-mix(in srgb, var(--color-brand-soft) 16%, transparent),
+    0 8px 24px rgb(2 6 23 / 35%);
+}
+
+@keyframes topico-destacado-pulso {
+  0% { outline-offset: 0; box-shadow: 0 0 0 0 transparent; }
+  35% { outline-offset: 4px; }
+  100% { outline-offset: 3px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topico-destacado-bid {
+    animation: none;
+  }
+}

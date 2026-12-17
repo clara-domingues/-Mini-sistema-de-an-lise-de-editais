@@ -156,7 +156,7 @@ export default function Home() {
 
         if (!cancelled) {
           setLoadError(
-            "Não foi possível carregar os editais. Verifique sua conexão e as permissões da conta."
+            "Não foi possível carregar as oportunidades. Verifique sua conexão e as permissões da conta."
           );
           setBids([]);
         }
@@ -282,7 +282,7 @@ export default function Home() {
         {items.map(({ bid, date }) => (
           <Link
             key={bid.id}
-            href={`/editais/${bid.id}`}
+            href={`/oportunidades/${bid.id}`}
             className={`group flex items-center justify-between gap-3 rounded-xl border p-3.5 transition ${
               isOverdue
                 ? "border-red-100 dark:border-red-950 bg-red-50/60 dark:bg-red-950/30 hover:border-red-200 dark:hover:border-red-900"
@@ -291,7 +291,7 @@ export default function Home() {
           >
             <div className="min-w-0 flex-1">
               <p className="wrap-break-word text-xs font-bold text-slate-800 dark:text-slate-200 group-hover:text-blue-600 dark:group-hover:text-blue-400">
-                {bid.title || bid.objeto || "Edital sem título"}
+                {bid.title || bid.objeto || "Oportunidade sem título"}
               </p>
 
               <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
@@ -327,7 +327,7 @@ export default function Home() {
               </h1>
 
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                Acompanhe oportunidades, prazos e resultados das suas licitações.
+                Acompanhe oportunidades, prazos e resultados da operação comercial.
               </p>
             </div>
 
@@ -342,10 +342,10 @@ export default function Home() {
               </button>
 
               <Link
-                href="/editais"
+                href="/oportunidades"
                 className="self-start rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-700"
               >
-                Ver Kanban de Editais
+                Ver oportunidades
               </Link>
             </div>
           </header>
@@ -371,7 +371,7 @@ export default function Home() {
             <MetricCard
               label="Oportunidades Ativas"
               value={loading ? "..." : String(metrics.activeBids.length)}
-              detail={`De ${bids.length} editais cadastrados`}
+              detail={`De ${bids.length} oportunidades cadastradas`}
             />
 
             <MetricCard
@@ -383,7 +383,7 @@ export default function Home() {
             />
 
             <MetricCard
-              label="Licitações Ganhas"
+              label="Oportunidades ganhas"
               value={loading ? "..." : String(metrics.wonBids.length)}
               detail={`${metrics.completedBids} resultados classificados`}
               valueClass="text-emerald-600 dark:text-emerald-400"
@@ -471,11 +471,11 @@ export default function Home() {
                     return (
                       <Link
                         key={bid.id}
-                        href={`/editais/${bid.id}`}
+                        href={`/oportunidades/${bid.id}`}
                         className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 dark:border-slate-800 p-3 transition hover:bg-slate-50 dark:hover:bg-slate-800/50"
                       >
                         <span className="min-w-0 flex-1 wrap-break-word text-xs font-semibold text-slate-800 dark:text-slate-200">
-                          {bid.title || bid.objeto || "Edital sem título"}
+                          {bid.title || bid.objeto || "Oportunidade sem título"}
                         </span>
 
                         <span

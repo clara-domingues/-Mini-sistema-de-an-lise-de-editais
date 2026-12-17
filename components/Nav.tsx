@@ -3,19 +3,28 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import BidMasterBrand from "@/components/BidMasterBrand";
 import { createClient } from "@/lib/supabase/client";
 import { useTheme } from "@/components/ThemeProvider";
 import { getTenantId } from "@/lib/tenant";
 
-type NotificationItem = {
-  id: string;
-  title: string;
-  message: string;
-  type: string;
-  read: boolean;
-  link_url?: string;
-  created_at: string;
-};
+const SIDEBAR_COLLAPSED_KEY = "bidmaster.sidebar.collapsed";
+
+function lerSidebarCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function gravarSidebarCollapsed(collapsed: boolean) {
+  try {
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? "1" : "0");
+  } catch {
+    /* armazenamento indisponível */
+  }
+}
 
 export default function Nav() {
   const pathname = usePathname();
@@ -23,32 +32,14 @@ export default function Nav() {
   const supabase = createClient();
   const { theme, toggleTheme } = useTheme();
 
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [showDropdown, setShowDropdown] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [credits, setCredits] = useState<number | null>(null);
 
-  // Carregar notificações e créditos de IA em tempo real com suporte a eventos
   useEffect(() => {
-    async function fetchData() {
-      try {
-        setLoading(true);
-        const res = await fetch("/api/notificacoes");
-        const contentType = res.headers.get("content-type");
-        if (contentType && contentType.includes("application/json")) {
-          const data = await res.json();
-          if (data.success && data.notifications) {
-            setNotifications(data.notifications);
-          }
-        }
-      } catch (err) {
-        console.error("Erro ao carregar notificações:", err);
-      } finally {
-        setLoading(false);
-      }
-    }
+    setCollapsed(lerSidebarCollapsed());
+  }, []);
 
+  useEffect(() => {
     async function loadCredits() {
       try {
         const tenantId = await getTenantId(supabase);
@@ -68,10 +59,8 @@ export default function Nav() {
       }
     }
 
-    void fetchData();
     void loadCredits();
 
-    // 👉 Ouve o evento disparado pelo modal de chat para atualizar o saldo na hora
     const handleCreditUsed = () => {
       void loadCredits();
     };
@@ -83,20 +72,13 @@ export default function Nav() {
     };
   }, [supabase]);
 
-  const markAsRead = async (id: string) => {
-    try {
-      await supabase
-        .from("notifications")
-        .update({ read: true })
-        .eq("id", id);
-
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, read: true } : n))
-      );
-    } catch (err) {
-      console.error("Erro ao marcar notificação como lida:", err);
-    }
-  };
+  function alternarSidebar() {
+    setCollapsed((atual) => {
+      const proximo = !atual;
+      gravarSidebarCollapsed(proximo);
+      return proximo;
+    });
+  }
 
   async function handleLogout() {
     await supabase.auth.signOut();
@@ -104,46 +86,40 @@ export default function Nav() {
     router.refresh();
   }
 
-  const unreadCount = notifications.filter((n) => !n.read).length;
   const isActive = (path: string) =>
     path === "/" ? pathname === "/" : pathname === path || pathname.startsWith(path + "/");
 
   return (
     <aside
-      className={`bg-[#0B132B] dark:bg-slate-950 border-r border-transparent dark:border-slate-800 text-slate-300 flex flex-col justify-between transition-all duration-300 ${
+      className={`sticky top-0 z-40 flex h-screen shrink-0 flex-col justify-between overflow-y-auto border-r border-transparent bg-brand-navy text-slate-300 transition-all duration-300 dark:border-slate-800 dark:bg-slate-950 ${
         collapsed ? "w-20" : "w-64"
       }`}
     >
       <div className="p-4 space-y-6">
-        {/* LOGO & BOTÃO DE RECOLHER */}
-        <div className="flex items-center justify-between px-2 pt-2">
-          {!collapsed && (
-            <div className="flex items-center gap-3">
-              <div className="bg-blue-600 text-white p-2 rounded-xl font-bold text-lg flex items-center justify-center w-10 h-10 shadow-lg shadow-blue-600/30">
-                B
-              </div>
-              <div>
-                <h1 className="font-extrabold text-white tracking-wide text-sm leading-tight">
-                  BidMaster AI
-                </h1>
-                <span className="text-[10px] text-slate-400 font-medium">
-                  Gestão de Licitações
-                </span>
-              </div>
-            </div>
-          )}
+        <div
+          className={`flex items-center gap-2 pt-2 ${
+            collapsed ? "flex-col" : "justify-between px-1"
+          }`}
+        >
+          <BidMasterBrand
+            variant={collapsed ? "mark" : "sidebar"}
+            className={collapsed ? undefined : "min-w-0"}
+          />
 
           <button
             type="button"
-            onClick={() => setCollapsed(!collapsed)}
-            className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition mx-auto"
+            onClick={alternarSidebar}
+            className="shrink-0 rounded-xl p-2 text-slate-400 transition hover:bg-slate-800 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
             title={collapsed ? "Expandir menu" : "Recolher menu"}
+            aria-label={collapsed ? "Expandir menu" : "Recolher menu"}
+            aria-expanded={!collapsed}
           >
             <svg
               className={`w-5 h-5 transform transition-transform ${collapsed ? "rotate-180" : ""}`}
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
+              aria-hidden="true"
             >
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
             </svg>
@@ -167,75 +143,6 @@ export default function Nav() {
               </div>
             )}
           </div>
-        </div>
-
-        {/* SINO DE NOTIFICAÇÕES */}
-        <div className="relative px-2">
-          <button
-            type="button"
-            onClick={() => setShowDropdown(!showDropdown)}
-            className="relative w-full flex items-center gap-3 p-2.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 transition"
-            title="Notificações"
-          >
-            <div className="relative">
-              <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-                />
-              </svg>
-              {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 bg-blue-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
-                  {unreadCount}
-                </span>
-              )}
-            </div>
-            {!collapsed && <span className="text-xs font-semibold">Notificações</span>}
-          </button>
-
-          {/* DROPDOWN DE NOTIFICAÇÕES */}
-          {showDropdown && (
-            <div className="absolute left-full top-0 ml-3 w-80 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 z-50 p-4 space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
-                <h3 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                  Notificações & Alertas
-                </h3>
-                <span className="text-[10px] bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 font-semibold px-2 py-0.5 rounded-full">
-                  {unreadCount} pendentes
-                </span>
-              </div>
-
-              <div className="max-h-64 overflow-y-auto space-y-2">
-                {loading ? (
-                  <p className="text-xs text-slate-400 p-2 text-center">A carregar alertas...</p>
-                ) : notifications.length > 0 ? (
-                  notifications.map((n) => (
-                    <div
-                      key={n.id}
-                      onClick={() => void markAsRead(n.id)}
-                      className={`p-3 rounded-xl border text-xs cursor-pointer transition ${
-                        n.read
-                          ? "bg-slate-50 dark:bg-slate-800/50 border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400"
-                          : "bg-blue-50/60 dark:bg-blue-950/40 border-blue-100 dark:border-blue-900 text-slate-800 dark:text-slate-200 font-medium"
-                      }`}
-                    >
-                      <p className="font-bold text-slate-900 dark:text-white">{n.title}</p>
-                      <p className="mt-0.5 text-[11px] leading-tight">{n.message}</p>
-                      <span className="mt-1 block text-[9px] text-slate-400">
-                        {new Date(n.created_at).toLocaleDateString("pt-BR")}
-                      </span>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-xs text-slate-400 p-4 text-center">
-                    Nenhum alerta de prazo no momento.
-                  </p>
-                )}
-              </div>
-            </div>
-          )}
         </div>
 
         {/* MENU PRINCIPAL */}
@@ -262,18 +169,18 @@ export default function Nav() {
           </Link>
 
           <Link
-            href="/editais"
+            href="/oportunidades"
             className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-              isActive("/editais")
+              isActive("/oportunidades")
                 ? "bg-blue-600 text-white shadow-md shadow-blue-600/20"
                 : "text-slate-400 hover:text-white hover:bg-slate-800/60"
             }`}
-            title="Editais & Kanban"
+            title="Oportunidades"
           >
             <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
-            {!collapsed && <span>Editais & Kanban</span>}
+            {!collapsed && <span>Oportunidades</span>}
           </Link>
 
           <Link
@@ -304,6 +211,36 @@ export default function Nav() {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
             </svg>
             {!collapsed && <span>Catálogo</span>}
+          </Link>
+
+          <Link
+            href="/cct"
+            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
+              isActive("/cct")
+                ? "bg-blue-600 text-white shadow-md shadow-blue-600/20"
+                : "text-slate-400 hover:text-white hover:bg-slate-800/60"
+            }`}
+            title="CCT"
+          >
+            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            {!collapsed && <span>CCT</span>}
+          </Link>
+
+          <Link
+            href="/cargos"
+            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
+              isActive("/cargos")
+                ? "bg-blue-600 text-white shadow-md shadow-blue-600/20"
+                : "text-slate-400 hover:text-white hover:bg-slate-800/60"
+            }`}
+            title="Cargos & Kits"
+          >
+            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+            </svg>
+            {!collapsed && <span>Cargos & Kits</span>}
           </Link>
         </nav>
       </div>

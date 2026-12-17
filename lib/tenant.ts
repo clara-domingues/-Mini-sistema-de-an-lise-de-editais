@@ -30,32 +30,14 @@ export async function deductAiCredit(
   supabase: SupabaseClient,
   tenantId: string
 ): Promise<boolean> {
-  // 1. Busca os créditos na tabela correta: tenant_ai_credits
-  const { data, error } = await supabase
-    .from("tenant_ai_credits")
-    .select("credits_balance")
-    .eq("tenant_id", tenantId)
-    .single();
+  const { data, error } = await supabase.rpc("debit_tenant_ai_credit", {
+    p_tenant_id: tenantId,
+  });
 
-  if (error || !data || (data.credits_balance ?? 0) <= 0) {
+  if (error) {
+    console.error("Erro ao atualizar créditos:", error.message);
     return false;
   }
 
-  const currentCredits = data.credits_balance;
-
-  // 2. Atualiza o saldo decrementando 1 unidade filtrando por tenant_id
-  const { error: updateError } = await supabase
-    .from("tenant_ai_credits")
-    .update({ 
-      credits_balance: currentCredits - 1,
-      updated_at: new Date().toISOString()
-    })
-    .eq("tenant_id", tenantId); // 
-
-  if (updateError) {
-    console.error("Erro ao atualizar créditos:", updateError.message);
-    return false;
-  }
-
-  return true;
+  return data === true;
 }

@@ -7,7 +7,8 @@ const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "BidMaster AI",
-  description: "Plataforma inteligente de gestão de licitações",
+  applicationName: "BidMaster AI",
+  description: "Plataforma inteligente de gestão de oportunidades",
 };
 
 // Aplica o tema salvo ANTES do React carregar (evita "piscar")

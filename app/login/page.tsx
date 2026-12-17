@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import BidMasterBrand from "@/components/BidMasterBrand";
 import { createClient } from "@/lib/supabase/client";
 
 type Mode = "login" | "signup" | "magic";
@@ -68,18 +70,10 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-900 dark:bg-slate-950 p-4">
+    <main className="flex min-h-screen items-center justify-center bg-brand-navy p-4 dark:bg-slate-950">
       <div className="w-full max-w-md space-y-6 rounded-2xl border border-slate-800/10 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 shadow-xl">
-        {/* Cabeçalho com o branding BidMaster AI */}
         <div className="space-y-2 text-center">
-          <div className="mb-1 inline-flex items-center justify-center rounded-2xl bg-blue-600 p-3 font-bold text-white shadow-md">
-            <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5m0 0h4m-4 0V11m0 0V5" />
-            </svg>
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-            BidMaster AI
-          </h1>
+          <BidMasterBrand variant="login" />
           <p className="text-sm font-medium text-slate-500 dark:text-slate-400">{titles[mode]}</p>
         </div>
 
@@ -125,7 +119,7 @@ export default function LoginPage() {
 
           <button
             disabled={loading}
-            className="w-full rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:opacity-50"
+            className="w-full rounded-xl bg-brand-blue py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-blue-hover disabled:opacity-50"
           >
             {loading ? "Aguarde..." : titles[mode]}
           </button>
@@ -140,7 +134,7 @@ export default function LoginPage() {
                 setMsg(null);
                 setMode("login");
               }}
-              className="font-medium text-blue-600 dark:text-blue-400 transition hover:text-blue-800 dark:hover:text-blue-300"
+              className="font-medium text-brand-blue transition hover:text-brand-blue-hover dark:text-brand-soft dark:hover:text-white"
             >
               Já tenho conta
             </button>
@@ -152,7 +146,7 @@ export default function LoginPage() {
                 setMsg(null);
                 setMode("signup");
               }}
-              className="font-medium text-blue-600 dark:text-blue-400 transition hover:text-blue-800 dark:hover:text-blue-300"
+              className="font-medium text-brand-blue transition hover:text-brand-blue-hover dark:text-brand-soft dark:hover:text-white"
             >
               Criar conta
             </button>
@@ -169,6 +163,12 @@ export default function LoginPage() {
               Entrar com Magic Link
             </button>
           )}
+          <Link
+            href="/landing"
+            className="mt-1 text-xs font-medium text-slate-500 underline-offset-4 hover:underline dark:text-slate-400"
+          >
+            Conheça o BidMaster
+          </Link>
         </div>
       </div>
     </main>

@@ -32,6 +32,18 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+env_*.txt
+
+# supabase local temp
+supabase/.temp/
+
+# dossiÃªs/binÃ¡rios pesados (nÃ£o versionar)
+docs/**/*.zip
+docs/seguro-agente/zips/
+docs/seguro-agente/bids/
+docs/seguro-agente/agente-docs/
+docs/seguro-agente/processos/
+scripts/_tmp-*
 
 # vercel
 .vercel
@@ -39,3 +51,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# docs de simulação (binários locais)
+docs/simular-oportunidade/**
+!docs/simular-oportunidade/.gitkeep
+docs/seguro-agente/simular-bid-novo/**
+!docs/seguro-agente/simular-bid-novo/LEIA-ME.md

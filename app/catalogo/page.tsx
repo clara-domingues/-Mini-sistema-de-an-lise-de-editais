@@ -512,7 +512,7 @@ export default function CatalogoPage() {
 
                 <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500 dark:text-slate-400">
                   {items.length === 0
-                    ? "Cadastre seus produtos e serviços para facilitar a criação de propostas para editais."
+                    ? "Cadastre seus produtos e serviços para facilitar a criação de propostas."
                     : "Tente alterar a busca ou selecionar outro tipo de item."}
                 </p>
 

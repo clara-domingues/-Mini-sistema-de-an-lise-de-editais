@@ -344,7 +344,7 @@ export default function PerfilEmpresaPage() {
 
               <div className="grid grid-cols-1 gap-4 border-t border-slate-100 dark:border-slate-800 pt-4 md:grid-cols-2">
                 <div>
-                  <label className={labelClass}>Valor mínimo do edital (R$)</label>
+                  <label className={labelClass}>Valor mínimo da oportunidade (R$)</label>
                   <input
                     type="text"
                     value={minValue}
@@ -354,7 +354,7 @@ export default function PerfilEmpresaPage() {
                   />
                 </div>
                 <div>
-                  <label className={labelClass}>Valor máximo do edital (R$)</label>
+                  <label className={labelClass}>Valor máximo da oportunidade (R$)</label>
                   <input
                     type="text"
                     value={maxValue}
